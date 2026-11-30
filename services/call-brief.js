@@ -9,7 +9,7 @@ const SECTION_ID = process.env.TODOIST_SECTION_ID || '6j695RhhG3rWGG74';
 // Who on the team picks up each kind of call.
 const ROUTES = {
   sales: { label: 'eSales-Rob', who: 'Rob (sales)' },
-  billing: { label: 'eCFO-Cash', who: 'Ben (invoices/payments)' },
+  billing: { label: 'eCFO-Cash', who: 'eCFO (invoices/payments)' },
   admin: { label: 'Eva', who: 'Eva (admin)' },
   martie: { label: 'needs-martie', who: 'Martie' },
   spam: { label: null, who: 'nobody (sales/spam call)' },
