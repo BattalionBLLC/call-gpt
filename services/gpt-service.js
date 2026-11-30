@@ -84,7 +84,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     this.updateUserContext(name, role, text);
 
     const stream = await this.openai.chat.completions.create({
-      model: 'gpt-3.5-turbo',
+      model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
       messages: this.userContext.slice(-10),
       tools: tools,
       stream: true,

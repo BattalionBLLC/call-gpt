@@ -17,7 +17,7 @@ app.post('/webhook', async (req, res) => {
 
     let fullReply = '';
 
-    await new Promise((resolve) => {
+    await new Promise((resolve, reject) => {
       let interactionCount = 1;
       gpt.on('gptreply', (data) => {
         if (data.partialResponse) {
@@ -25,7 +25,7 @@ app.post('/webhook', async (req, res) => {
         }
       });
 
-      gpt.completion(userInput, interactionCount).then(resolve);
+      gpt.completion(userInput, interactionCount).then(resolve, reject);
     });
 
     return res.json({ say: fullReply || 'Sorry, I didn’t catch that.' });
@@ -33,6 +33,11 @@ app.post('/webhook', async (req, res) => {
     console.error('Error in webhook handler:', error);
     return res.status(500).json({ say: 'Sorry, something went wrong.' });
   }
+});
+
+// Log stray async errors instead of letting them crash the server mid-call.
+process.on('unhandledRejection', (err) => {
+  console.error('Unhandled rejection:', err);
 });
 
 const PORT = process.env.PORT || 3000;
