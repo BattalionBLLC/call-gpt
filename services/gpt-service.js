@@ -3,6 +3,7 @@ const EventEmitter = require('events');
 const OpenAI = require('openai');
 const fs = require('fs');
 const path = require('path');
+const { getInstructions } = require('./instructions');
 // The AirPods demo functions from the original sample are no longer offered
 // to the model: they don't apply to Battalion Logistics and slow every reply.
 const tools = [];
@@ -46,6 +47,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
         content: `Hi, this is Morgan with Battalion Logistics. â€¢ How can I assist you today?`
       }
     ];
+    this.defaultPrompt = this.userContext[0].content;
   }
 
   // Restore an earlier conversation (system prompt included) for this caller.
@@ -91,6 +93,9 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
 
   async completion(text, interactionCount, role = 'user', name = 'user') {
     this.updateUserContext(name, role, text);
+
+    // Use the latest instructions from Todoist (built-in prompt as fallback).
+    this.userContext[0] = { role: 'system', content: await getInstructions(this.defaultPrompt) };
 
     const stream = await this.openai.chat.completions.create({
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
