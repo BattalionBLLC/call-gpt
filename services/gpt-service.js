@@ -3,7 +3,9 @@ const EventEmitter = require('events');
 const OpenAI = require('openai');
 const fs = require('fs');
 const path = require('path');
-const tools = require('../functions/function-manifest');
+// The AirPods demo functions from the original sample are no longer offered
+// to the model: they don't apply to Battalion Logistics and slow every reply.
+const tools = [];
 
 // Import all functions included in function manifest
 const availableFunctions = {};
@@ -46,6 +48,13 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     ];
   }
 
+  // Restore an earlier conversation (system prompt included) for this caller.
+  loadContext(context) {
+    if (Array.isArray(context) && context.length) {
+      this.userContext = context;
+    }
+  }
+
   setSessionId(sessionId) {
     this.sessionId = sessionId || 'default';
   }
@@ -85,10 +94,11 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
 
     const stream = await this.openai.chat.completions.create({
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
-      messages: this.userContext.slice(-10),
-      tools: tools,
+      // Always keep the system prompt, plus the recent conversation.
+      messages: [this.userContext[0], ...this.userContext.slice(1).slice(-30)],
+      ...(tools.length ? { tools } : {}),
       stream: true,
-      max_tokens: 100,
+      max_tokens: 150,
       temperature: 0.4,
     });
 
