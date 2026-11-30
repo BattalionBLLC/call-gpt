@@ -2,11 +2,13 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const app = express();
+require('express-ws')(app);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
 const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
+const { incomingTwiml, handleRelay } = require('./services/relay');
 
 // A call is treated as over (and its brief sent) after this much silence.
 const CALL_IDLE_MS = Number(process.env.CALL_IDLE_MS) || 3 * 60 * 1000;
@@ -103,6 +105,14 @@ app.post('/call-status', (req, res) => {
   }
   res.sendStatus(204);
 });
+
+// Live conversation mode (Twilio ConversationRelay). Point the phone
+// number's "A call comes in" webhook at POST /incoming to use it.
+app.all('/incoming', (req, res) => {
+  const host = process.env.PUBLIC_HOST || req.headers['x-forwarded-host'] || req.headers.host;
+  res.type('text/xml').send(incomingTwiml(host));
+});
+app.ws('/relay', (ws) => handleRelay(ws));
 
 app.get('/', (req, res) => res.send('Morgan is running.'));
 
