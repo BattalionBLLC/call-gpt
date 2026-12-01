@@ -37,12 +37,12 @@ async function summarize(transcript) {
     messages: [
       {
         role: 'system',
-        content: `Summarize this phone call to Battalion Logistics (import, export, shipping, procurement) for the team.
+        content: `Summarize this phone call to Battalion Logistics (a veteran-owned U.S. exporter that sources, buys and exports products for overseas buyers) for the team.
 Return JSON with keys:
 caller_name, company, callback_number, email (use "" when not given),
-reason (one sentence), details (product, quantity/volume, origin, destination, urgency, anything else useful; short bullet lines joined with \\n),
+reason (one sentence), details (product, quantity, destination, urgency, anything else useful; short bullet lines joined with \\n),
 next_step (what the team should do, one sentence),
-route: one of "sales" (new business, quotes, shipments), "billing" (invoices, payments), "admin" (carriers, vendors, general questions), "martie" (personal or needs the owner), "spam" (sales pitch, robocall, wrong number),
+route: one of "sales" (new business, product requests, quotes, orders), "billing" (invoices, payments), "admin" (suppliers, vendors, carriers offering services, freight-only requests we decline, general questions), "martie" (personal or needs the owner), "spam" (sales pitch, robocall, wrong number),
 urgent: true or false.`,
       },
       { role: 'user', content: transcript },
