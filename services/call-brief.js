@@ -37,7 +37,7 @@ async function summarize(transcript) {
     messages: [
       {
         role: 'system',
-        content: `Summarize this phone call to Battalion Logistics (a veteran-owned U.S. exporter that sources, buys and exports products for overseas buyers) for the team.
+        content: `Summarize this phone call to Battalion Logistics (a U.S. exporter that sources, buys and exports products for overseas buyers) for the team.
 Return JSON with keys:
 caller_name, company, callback_number, email (use "" when not given),
 reason (one sentence), details (product, quantity, destination, urgency, anything else useful; short bullet lines joined with \\n),
