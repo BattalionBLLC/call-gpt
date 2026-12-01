@@ -43,7 +43,7 @@ Your responses are brief, helpful, and professional. Add a '•' symbol every 5�
       },
       {
         role: 'assistant',
-        content: `Battalion Logistics, this is Morgan. • We're a U.S. exporter. • How can I help you today?`
+        content: `Battalion Logistics, • how can I help you?`
       }
     ];
     this.defaultPrompt = this.userContext[0].content;
