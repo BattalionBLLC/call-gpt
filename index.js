@@ -107,9 +107,13 @@ function speak(text) {
   return String(text || '').replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// Every call is forwarded by Google Voice, which asks the answering phone to
+// press 1 before it connects the caller. Each "w" waits half a second so
+// Google's prompt can start first. Set ACCEPT_DIGITS to "none" to turn off.
+const ACCEPT_DIGITS = process.env.ACCEPT_DIGITS || 'wwww1';
+
 // Say something, then listen for the caller's answer.
-function sayAndListen(voice, text, retry = 0) {
-  const twiml = new VoiceResponse();
+function sayAndListen(voice, text, retry = 0, twiml = new VoiceResponse()) {
   const gather = twiml.gather({
     input: 'speech',
     action: `/voice/reply?retry=${retry}`,
@@ -127,12 +131,22 @@ function sayAndListen(voice, text, retry = 0) {
 app.post('/voice', async (req, res) => {
   const { greeting, voice } = await getCallSettings();
   const sessionId = callSessionId(req.body);
-  const gpt = new GptService();
-  gpt.setSessionId(sessionId);
-  gpt.setGreeting(greeting);
-  touchSession(sessionId, gpt.userContext);
-  console.log(`📞 Call ${sessionId}: greeting with ${voice}`);
-  res.type('text/xml').send(sayAndListen(voice, greeting));
+  try {
+    const gpt = new GptService();
+    gpt.setSessionId(sessionId);
+    gpt.setGreeting(greeting);
+    touchSession(sessionId, gpt.userContext);
+  } catch (err) {
+    console.error('Could not start call session:', err.message); // still answer the call
+  }
+  const twiml = new VoiceResponse();
+  if (ACCEPT_DIGITS !== 'none') {
+    // Accept the forwarded call, then give the line a moment to connect.
+    twiml.play({ digits: ACCEPT_DIGITS });
+    twiml.pause({ length: 1 });
+  }
+  console.log(`📞 Call ${sessionId} from ${req.body.From || 'unknown'}: greeting with ${voice}`);
+  res.type('text/xml').send(sayAndListen(voice, greeting, 0, twiml));
 });
 
 app.post('/voice/reply', async (req, res) => {
