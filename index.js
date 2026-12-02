@@ -7,7 +7,7 @@ app.use(express.urlencoded({ extended: false }));
 
 const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
-const { getCallSettings } = require('./services/instructions');
+const { getCallSettings, endsCall, stripEndToken } = require('./services/instructions');
 const VoiceResponse = require('twilio').twiml.VoiceResponse;
 
 // A call is treated as over (and its brief sent) after this much silence.
@@ -85,7 +85,7 @@ app.post('/webhook', async (req, res) => {
       touchSession(sessionId, gpt.userContext);
     }
 
-    const say = fullReply.replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
+    const say = stripEndToken(fullReply).replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
     return res.json({ say: say || 'Sorry, I didn’t catch that.' });
   } catch (error) {
     console.error('Error in webhook handler:', error);
@@ -104,7 +104,7 @@ function callSessionId(body) {
 }
 
 function speak(text) {
-  return String(text || '').replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
+  return stripEndToken(text).replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // Every call is forwarded by Google Voice, which asks the answering phone to
@@ -178,6 +178,15 @@ app.post('/voice/reply', async (req, res) => {
     console.error('Reply failed:', err);
   } finally {
     touchSession(sessionId, gpt.userContext);
+  }
+  if (endsCall(reply)) {
+    // Morgan said goodbye: say it, then hang up.
+    const twiml = new VoiceResponse();
+    twiml.say({ voice }, speak(reply));
+    twiml.hangup();
+    console.log(`📴 Call ${sessionId} ended by Morgan`);
+    setTimeout(() => endCall(sessionId), 1000); // send the call brief now
+    return res.type('text/xml').send(twiml.toString());
   }
   res.type('text/xml').send(sayAndListen(voice, speak(reply) || 'Sorry, could you say that again?'));
 });
