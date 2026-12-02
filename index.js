@@ -107,16 +107,10 @@ function speak(text) {
   return String(text || '').replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-// Google Voice forwards calls from its own number and asks "press 1 to take
-// this call". Calls from these numbers get that key press before the greeting.
-const FORWARDER_NUMBERS = (process.env.FORWARDER_NUMBERS || '+19314228825')
-  .split(',').map((n) => n.trim()).filter(Boolean);
-// Each "w" waits half a second, so Google's prompt can start before the key.
-const FORWARDER_DIGITS = process.env.FORWARDER_DIGITS || 'wwww1';
-
-function isForwarded(from) {
-  return FORWARDER_NUMBERS.includes(String(from || '').trim());
-}
+// Every call is forwarded by Google Voice, which asks the answering phone to
+// press 1 before it connects the caller. Each "w" waits half a second so
+// Google's prompt can start first. Set ACCEPT_DIGITS to "none" to turn off.
+const ACCEPT_DIGITS = process.env.ACCEPT_DIGITS || 'wwww1';
 
 // Say something, then listen for the caller's answer.
 function sayAndListen(voice, text, retry = 0, twiml = new VoiceResponse()) {
@@ -146,12 +140,12 @@ app.post('/voice', async (req, res) => {
     console.error('Could not start call session:', err.message); // still answer the call
   }
   const twiml = new VoiceResponse();
-  if (isForwarded(req.body.From)) {
+  if (ACCEPT_DIGITS !== 'none') {
     // Accept the forwarded call, then give the line a moment to connect.
-    twiml.play({ digits: FORWARDER_DIGITS });
+    twiml.play({ digits: ACCEPT_DIGITS });
     twiml.pause({ length: 1 });
   }
-  console.log(`📞 Call ${sessionId}: greeting with ${voice}${isForwarded(req.body.From) ? ' (forwarded, pressed 1)' : ''}`);
+  console.log(`📞 Call ${sessionId} from ${req.body.From || 'unknown'}: greeting with ${voice}`);
   res.type('text/xml').send(sayAndListen(voice, greeting, 0, twiml));
 });
 

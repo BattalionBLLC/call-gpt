@@ -6,9 +6,6 @@ const TODOIST_URL = 'https://api.todoist.com/api/v1/tasks';
 const PROJECT_ID = process.env.TODOIST_PROJECT_ID || '6j644GPXXMc89PgW';
 const SECTION_ID = process.env.TODOIST_SECTION_ID || '6j695RhhG3rWGG74';
 
-// Calls forwarded by Google Voice show its own number, not the caller's.
-const FORWARDERS = (process.env.FORWARDER_NUMBERS || '+19314228825').split(',').map((n) => n.trim());
-
 // Who on the team picks up each kind of call.
 const ROUTES = {
   sales: { label: 'eSales-Rob', who: 'Rob (sales)' },
@@ -74,9 +71,7 @@ async function sendCallBrief(sessionId, context) {
   const content = `Morgan: Call from ${who}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
   const description = [
     `**For:** ${route.who}`,
-    FORWARDERS.includes(caller)
-      ? `**Caller ID:** ${caller} (Google Voice forward: the real caller's number isn't shown, use the callback number)`
-      : `**Caller ID:** ${caller}`,
+    `**Caller ID:** ${caller}`,
     s.callback_number ? `**Callback:** ${s.callback_number}` : null,
     s.email ? `**Email:** ${s.email}` : null,
     s.details ? `**Details:**\n${s.details}` : null,
