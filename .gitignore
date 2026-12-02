@@ -144,4 +144,5 @@ dist
 # Ignore Fly.io configuration file
 fly.toml
 
-# End of https://www.toptal.com/developers/gitignore/api/nodetranscripts/
+# End of https://www.toptal.com/developers/gitignore/api/node
+transcripts/

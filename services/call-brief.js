@@ -16,6 +16,7 @@ const ROUTES = {
 };
 
 function callerFromSession(sessionId) {
+  if (String(sessionId || '').startsWith('web_')) return 'unknown'; // website visitors have no number
   const parts = String(sessionId || '').split('_');
   const last = parts[parts.length - 1];
   return /^\+?\d{7,15}$/.test(last) ? last : 'unknown';
@@ -26,9 +27,11 @@ const CHANNELS = {
   voice: { noun: 'Call', label: 'calls', speaker: 'Caller' },
   sms: { noun: 'Text', label: 'sms', speaker: 'Sender' },
   whatsapp: { noun: 'WhatsApp', label: 'whatsapp', speaker: 'Sender' },
+  web: { noun: 'Website chat', label: 'website', speaker: 'Visitor' },
 };
 function channelFromSession(sessionId) {
   const s = String(sessionId || '');
+  if (s.startsWith('web_')) return 'web';
   if (s.startsWith('wa_')) return 'whatsapp';
   if (s.startsWith('sms_')) return 'sms';
   return 'voice';
@@ -81,11 +84,11 @@ async function sendCallBrief(sessionId, context) {
   }
 
   const route = ROUTES[s.route] || ROUTES.admin;
-  const who = s.caller_name || caller;
+  const who = s.caller_name || (channel === CHANNELS.web ? 'a website visitor' : caller);
   const content = `Morgan: ${channel.noun} from ${who}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
   const description = [
     `**For:** ${route.who}`,
-    `**${channel === CHANNELS.voice ? 'Caller ID' : `${channel.noun} number`}:** ${caller}`,
+    channel === CHANNELS.web ? null : `**${channel === CHANNELS.voice ? 'Caller ID' : `${channel.noun} number`}:** ${caller}`,
     s.callback_number ? `**Callback:** ${s.callback_number}` : null,
     s.email ? `**Email:** ${s.email}` : null,
     s.details ? `**Details:**\n${s.details}` : null,

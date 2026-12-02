@@ -62,10 +62,14 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     }
   }
 
-  // 'voice' (phone call) or 'text' (SMS / WhatsApp): picks the reply rules.
-  // A text conversation starts with the sender's message, not a greeting.
+  // 'voice' (phone call), 'text' (SMS / WhatsApp) or 'web' (website chat):
+  // picks the reply rules. A text conversation starts with the sender's
+  // message, not a greeting; a website chat starts with the chat box greeting.
   setChannel(channel) {
     this.channel = channel;
+    if (channel === 'web' && this.userContext.length === 2 && this.userContext[1].role === 'assistant') {
+      this.userContext[1] = { role: 'assistant', content: require('./instructions').WEB_GREETING };
+    }
     if (channel === 'text' && this.userContext.length === 2 && this.userContext[1].role === 'assistant') {
       this.userContext = [this.userContext[0]];
     }
@@ -117,7 +121,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
       messages: [this.userContext[0], ...this.userContext.slice(1).slice(-30)],
       ...(tools.length ? { tools } : {}),
       stream: true,
-      max_tokens: this.channel === 'text' ? 300 : 150,
+      max_tokens: this.channel === 'text' || this.channel === 'web' ? 300 : 150,
       temperature: 0.4,
     });
 
