@@ -17,7 +17,7 @@ class TextToSpeechService extends EventEmitter {
 
     try {
       const response = await fetch(
-        `https://api.deepgram.com/v1/speak?model=${process.env.VOICE_MODEL}&encoding=mulaw&sample_rate=8000&container=none`,
+        `https://api.deepgram.com/v1/speak?model=${process.env.VOICE_MODEL || 'aura-2-thalia-en'}&encoding=mulaw&sample_rate=8000&container=none`,
         {
           method: 'POST',
           headers: {
