@@ -14,6 +14,21 @@ Use plain spoken words only: no lists, markdown, symbols or emoji. Say numbers t
 Add a '•' symbol at natural pauses every 5 to 10 words.
 When the call is over and you have said goodbye, end that reply with [END_CALL] so the line hangs up. Use it only on your final goodbye.`;
 
+// Added instead of VOICE_RULES when Morgan is answering a text or WhatsApp.
+const TEXT_RULES = `
+
+## How you write (always applies)
+You are replying by text message (SMS or WhatsApp), not on a phone call. The instructions above were written for calls: follow the same goals, routing and limits, adapted to text.
+Keep each reply to one to three short sentences. Plain text only: no markdown, no headings, no '•' symbols.
+In your first reply, say you are Morgan, Battalion Logistics' AI assistant.
+You already have the sender's phone number from their message, so do not ask for a callback number unless they want to be called on a different one.
+Ask one question at a time. When you have what the team needs, thank them and say the right person will get back to them. Never promise a time.
+Never write [END_CALL].`;
+
+function rulesFor(channel) {
+  return channel === 'text' ? TEXT_RULES : VOICE_RULES;
+}
+
 let cached = null; // { text, at }
 let failedAt = 0; // don't retry a failing Todoist on every reply
 
@@ -30,21 +45,22 @@ async function fetchInstructions() {
   return text || null;
 }
 
-async function getInstructions(fallback) {
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.text + VOICE_RULES;
-  if (Date.now() - failedAt < CACHE_MS) return (cached ? cached.text : fallback) + VOICE_RULES;
+async function getInstructions(fallback, channel = 'voice') {
+  const RULES = rulesFor(channel);
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.text + RULES;
+  if (Date.now() - failedAt < CACHE_MS) return (cached ? cached.text : fallback) + RULES;
   try {
     const text = await fetchInstructions();
     if (text) {
       cached = { text, at: Date.now() };
-      return text + VOICE_RULES;
+      return text + RULES;
     }
   } catch (err) {
     failedAt = Date.now();
     console.error('Could not load instructions from Todoist:', err.message);
-    if (cached) return cached.text + VOICE_RULES; // last good copy
+    if (cached) return cached.text + RULES; // last good copy
   }
-  return fallback + VOICE_RULES;
+  return fallback + RULES;
 }
 
 // Greeting and voice for the phone line, read from the same Todoist task so
@@ -84,4 +100,4 @@ function stripEndToken(reply) {
   return String(reply || '').replace(END_TOKEN, '').trim();
 }
 
-module.exports = { endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };
+module.exports = { TEXT_RULES, VOICE_RULES, endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };
