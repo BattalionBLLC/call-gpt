@@ -21,14 +21,27 @@ function callerFromSession(sessionId) {
   return /^\+?\d{7,15}$/.test(last) ? last : 'unknown';
 }
 
-function transcriptText(context) {
+// Session ids: "<CallSid>_<number>" for calls, "sms_<number>" / "wa_<number>" for texts.
+const CHANNELS = {
+  voice: { noun: 'Call', label: 'calls', speaker: 'Caller' },
+  sms: { noun: 'Text', label: 'sms', speaker: 'Sender' },
+  whatsapp: { noun: 'WhatsApp', label: 'whatsapp', speaker: 'Sender' },
+};
+function channelFromSession(sessionId) {
+  const s = String(sessionId || '');
+  if (s.startsWith('wa_')) return 'whatsapp';
+  if (s.startsWith('sms_')) return 'sms';
+  return 'voice';
+}
+
+function transcriptText(context, speaker = 'Caller') {
   return context
     .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => `${m.role === 'user' ? 'Caller' : 'Morgan'}: ${String(m.content || '').replace(/•/g, '').trim()}`)
+    .map((m) => `${m.role === 'user' ? speaker : 'Morgan'}: ${String(m.content || '').replace(/•/g, '').trim()}`)
     .join('\n');
 }
 
-async function summarize(transcript) {
+async function summarize(transcript, kind = 'phone call') {
   const openai = new OpenAI();
   const res = await openai.chat.completions.create({
     model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
@@ -37,7 +50,7 @@ async function summarize(transcript) {
     messages: [
       {
         role: 'system',
-        content: `Summarize this phone call to Battalion Logistics (import, export, shipping, procurement) for the team.
+        content: `Summarize this ${kind} to Battalion Logistics (import, export, shipping, procurement) for the team.
 Return JSON with keys:
 caller_name, company, callback_number, email (use "" when not given),
 reason (one sentence), details (product, quantity/volume, origin, destination, urgency, anything else useful; short bullet lines joined with \\n),
@@ -53,14 +66,15 @@ urgent: true or false.`,
 
 async function sendCallBrief(sessionId, context) {
   const caller = callerFromSession(sessionId);
-  const transcript = transcriptText(context);
+  const channel = CHANNELS[channelFromSession(sessionId)];
+  const transcript = transcriptText(context, channel.speaker);
   if (!context.some((m) => m.role === 'user' && String(m.content || '').trim())) {
     return; // Caller never said anything: no brief.
   }
 
   let s;
   try {
-    s = await summarize(transcript);
+    s = await summarize(transcript, channel === CHANNELS.voice ? 'phone call' : `${channel.noun} conversation`);
   } catch (err) {
     console.error('Call brief summary failed, sending transcript only:', err.message);
     s = { reason: 'Summary unavailable, see transcript', route: 'admin', urgent: false };
@@ -68,10 +82,10 @@ async function sendCallBrief(sessionId, context) {
 
   const route = ROUTES[s.route] || ROUTES.admin;
   const who = s.caller_name || caller;
-  const content = `Morgan: Call from ${who}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
+  const content = `Morgan: ${channel.noun} from ${who}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
   const description = [
     `**For:** ${route.who}`,
-    `**Caller ID:** ${caller}`,
+    `**${channel === CHANNELS.voice ? 'Caller ID' : `${channel.noun} number`}:** ${caller}`,
     s.callback_number ? `**Callback:** ${s.callback_number}` : null,
     s.email ? `**Email:** ${s.email}` : null,
     s.details ? `**Details:**\n${s.details}` : null,
@@ -95,7 +109,7 @@ async function sendCallBrief(sessionId, context) {
     description,
     project_id: PROJECT_ID,
     section_id: SECTION_ID,
-    labels: ['calls', ...(route.label ? [route.label] : [])],
+    labels: [channel.label, ...(route.label ? [route.label] : [])],
     priority: s.urgent ? 4 : 2,
     due_string: 'today',
   };
@@ -111,4 +125,4 @@ async function sendCallBrief(sessionId, context) {
   console.log(`📝 Call brief sent to Todoist for ${caller}`.cyan);
 }
 
-module.exports = { sendCallBrief, callerFromSession, transcriptText };
+module.exports = { sendCallBrief, callerFromSession, channelFromSession, transcriptText };

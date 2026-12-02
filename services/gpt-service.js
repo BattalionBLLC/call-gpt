@@ -62,6 +62,15 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     }
   }
 
+  // 'voice' (phone call) or 'text' (SMS / WhatsApp): picks the reply rules.
+  // A text conversation starts with the sender's message, not a greeting.
+  setChannel(channel) {
+    this.channel = channel;
+    if (channel === 'text' && this.userContext.length === 2 && this.userContext[1].role === 'assistant') {
+      this.userContext = [this.userContext[0]];
+    }
+  }
+
   setSessionId(sessionId) {
     this.sessionId = sessionId || 'default';
   }
@@ -100,7 +109,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     this.updateUserContext(name, role, text);
 
     // Use the latest instructions from Todoist (built-in prompt as fallback).
-    this.userContext[0] = { role: 'system', content: await getInstructions(this.defaultPrompt) };
+    this.userContext[0] = { role: 'system', content: await getInstructions(this.defaultPrompt, this.channel) };
 
     const stream = await this.openai.chat.completions.create({
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
@@ -108,7 +117,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
       messages: [this.userContext[0], ...this.userContext.slice(1).slice(-30)],
       ...(tools.length ? { tools } : {}),
       stream: true,
-      max_tokens: 150,
+      max_tokens: this.channel === 'text' ? 300 : 150,
       temperature: 0.4,
     });
 

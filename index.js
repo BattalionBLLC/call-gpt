@@ -8,10 +8,13 @@ app.use(express.urlencoded({ extended: false }));
 const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
 const { getCallSettings, endsCall, stripEndToken } = require('./services/instructions');
+const { parseInbound, cleanReply, twimlReply } = require('./services/messaging');
 const VoiceResponse = require('twilio').twiml.VoiceResponse;
 
 // A call is treated as over (and its brief sent) after this much silence.
 const CALL_IDLE_MS = Number(process.env.CALL_IDLE_MS) || 3 * 60 * 1000;
+// A text or WhatsApp chat is treated as over after this much quiet.
+const TEXT_IDLE_MS = Number(process.env.TEXT_IDLE_MS) || 10 * 60 * 1000;
 const TRANSCRIPTS = path.join(__dirname, 'transcripts');
 
 // Conversation per caller, so Morgan remembers the whole call.
@@ -21,14 +24,14 @@ function sessionFile(sessionId) {
   return path.join(TRANSCRIPTS, `session-${sessionId}.json`);
 }
 
-function loadStoredContext(sessionId) {
+function loadStoredContext(sessionId, idleMs = CALL_IDLE_MS) {
   const live = sessions.get(sessionId);
   if (live) return live.context;
   // Fallback if the server restarted mid-call: a recent transcript on disk.
   try {
     const file = sessionFile(sessionId);
     const stat = fs.statSync(file);
-    if (Date.now() - stat.mtimeMs < CALL_IDLE_MS) {
+    if (Date.now() - stat.mtimeMs < idleMs) {
       return JSON.parse(fs.readFileSync(file, 'utf8'));
     }
   } catch (_) { /* no stored call */ }
@@ -53,10 +56,10 @@ async function endCall(sessionId) {
   }
 }
 
-function touchSession(sessionId, context) {
+function touchSession(sessionId, context, idleMs = CALL_IDLE_MS) {
   const prev = sessions.get(sessionId);
   if (prev) clearTimeout(prev.timer);
-  const timer = setTimeout(() => endCall(sessionId), CALL_IDLE_MS);
+  const timer = setTimeout(() => endCall(sessionId), idleMs);
   sessions.set(sessionId, { context, timer });
 }
 
@@ -191,6 +194,55 @@ app.post('/voice/reply', async (req, res) => {
   res.type('text/xml').send(sayAndListen(voice, speak(reply) || 'Sorry, could you say that again?'));
 });
 
+// ---- Text messages and WhatsApp ----
+// Point the number's "A message comes in" webhook (SMS) and the WhatsApp
+// sender's incoming-message webhook at POST /message. Morgan asks the same
+// lead questions as on calls, and the brief goes to Todoist after
+// TEXT_IDLE_MS of quiet.
+
+// One reply at a time per sender, so quick back-to-back messages keep order.
+const textQueues = new Map(); // sessionId -> promise
+function inOrder(sessionId, job) {
+  const prev = textQueues.get(sessionId) || Promise.resolve();
+  const next = prev.catch(() => {}).then(job);
+  textQueues.set(sessionId, next);
+  next.finally(() => { if (textQueues.get(sessionId) === next) textQueues.delete(sessionId); }).catch(() => {});
+  return next;
+}
+
+async function textReply(msg) {
+  const gpt = new GptService();
+  gpt.setSessionId(msg.sessionId);
+  gpt.setChannel('text');
+  gpt.loadContext(loadStoredContext(msg.sessionId, TEXT_IDLE_MS));
+  let reply = '';
+  gpt.on('gptreply', (data) => { if (data.partialResponse) reply += data.partialResponse; });
+  const label = msg.channel === 'whatsapp' ? 'WhatsApp' : 'Text';
+  const input = msg.name && gpt.userContext.length <= 1
+    ? `[${label} from ${msg.name}]\n${msg.input}` : msg.input;
+  try {
+    await gpt.completion(input, 1);
+  } finally {
+    touchSession(msg.sessionId, gpt.userContext, TEXT_IDLE_MS);
+  }
+  return cleanReply(reply);
+}
+
+app.post('/message', async (req, res) => {
+  const msg = parseInbound(req.body);
+  console.log(`💬 ${msg.channel} from ${msg.from || 'unknown'}: ${msg.input}`);
+  if (!msg.input || msg.optOut) {
+    return res.type('text/xml').send(twimlReply(''));
+  }
+  try {
+    const reply = await inOrder(msg.sessionId, () => textReply(msg));
+    res.type('text/xml').send(twimlReply(reply || 'Thanks for your message. This is Morgan with Battalion Logistics. What can I help you with?'));
+  } catch (err) {
+    console.error('Text reply failed:', err);
+    res.type('text/xml').send(twimlReply('Thanks for your message. Battalion Logistics has it, and the right person will get back to you.'));
+  }
+});
+
 // Optional: point a Twilio call status callback here to send the brief
 // as soon as the caller hangs up, instead of after the idle wait.
 app.post('/call-status', (req, res) => {
@@ -198,7 +250,7 @@ app.post('/call-status', (req, res) => {
   const status = req.body.CallStatus || req.body.call_status;
   if (from && (!status || status === 'completed')) {
     for (const id of sessions.keys()) {
-      if (id.endsWith(`_${from}`)) endCall(id);
+      if (id.endsWith(`_${from}`) && !/^(sms|wa)_/.test(id)) endCall(id);
     }
   }
   res.sendStatus(204);
