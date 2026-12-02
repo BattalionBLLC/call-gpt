@@ -16,3 +16,16 @@ test('handles bold labels and curly quotes', () => {
 test('falls back to defaults when the lines are missing', () => {
   expect(parseCallSettings('')).toEqual({ greeting: DEFAULT_GREETING, voice: DEFAULT_VOICE });
 });
+
+const { endsCall, stripEndToken } = require('../services/instructions');
+
+test('hangs up after Morgan marks her goodbye', () => {
+  expect(endsCall('Thank you for calling Battalion, Leroy. • Goodbye! [END_CALL]')).toBe(true);
+  expect(stripEndToken('Goodbye! [END_CALL]')).toBe('Goodbye!');
+});
+
+test('hangs up on a plain closing goodbye, not on a mid-call reply', () => {
+  expect(endsCall('Thanks for calling, goodbye.')).toBe(true);
+  expect(endsCall('What product do you need?')).toBe(false);
+  expect(endsCall('Before you say goodbye, what is your email?')).toBe(false);
+});
