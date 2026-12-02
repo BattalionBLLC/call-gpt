@@ -289,3 +289,15 @@ Import your secrets from your .env file to your deployed app:
 ```bash
 fly secrets import < .env
 ```
+
+
+## Website chat (Morgan on battalionlogistics.com)
+
+A small chat bubble where website visitors chat with Morgan. Same lead questions as calls; the brief goes to Todoist ("Morgan (call briefs)", label `website`) after 10 minutes of quiet.
+
+- Add to the site: one footer snippet (WPCode plugin):
+  `<script src="https://call-gpt-8b97.onrender.com/chat/widget.js" defer></script>`
+- Try it first at `/chat/test` on the server.
+- Remove it: switch the WPCode snippet off. Or set `CHAT_ENABLED=false` on Render: the bubble then only shows the phone number and email.
+- The bubble lives in a Shadow DOM, so it cannot change the site's styles.
+- Only `CHAT_ORIGINS` (default `https://battalionlogistics.com,https://www.battalionlogistics.com`) can chat. Limits: 1000 characters a message, 30 messages per visitor per 10 minutes, 40 per chat, 300 an hour for everyone (`CHAT_MAX_PER_IP`, `CHAT_MAX_PER_CHAT`, `CHAT_MAX_PER_HOUR`).
