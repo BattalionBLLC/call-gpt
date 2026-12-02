@@ -182,6 +182,8 @@ app.post('/call-status', (req, res) => {
 });
 
 app.get('/', (req, res) => res.send('Morgan is running.'));
+// For the uptime monitor that keeps the free Render instance awake.
+app.get('/health', (req, res) => res.type('text/plain').send('ok'));
 
 // Log stray async errors instead of letting them crash the server mid-call.
 process.on('unhandledRejection', (err) => {
