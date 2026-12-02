@@ -50,6 +50,11 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     this.defaultPrompt = this.userContext[0].content;
   }
 
+  // Use the greeting the caller actually heard as Morgan's first line.
+  setGreeting(text) {
+    if (text) this.userContext[1] = { role: 'assistant', content: text };
+  }
+
   // Restore an earlier conversation (system prompt included) for this caller.
   loadContext(context) {
     if (Array.isArray(context) && context.length) {
