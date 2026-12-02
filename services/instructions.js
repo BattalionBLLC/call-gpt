@@ -46,4 +46,30 @@ async function getInstructions(fallback) {
   return fallback;
 }
 
-module.exports = { getInstructions };
+// Greeting and voice for the phone line, read from the same Todoist task so
+// the team can change them there. Lines it looks for (anywhere in the task):
+//   - Greeting: "Battalion Logistics, how can I help you?"
+//   - Voice: Google.en-US-Chirp3-HD-Aoede
+const DEFAULT_GREETING = 'Battalion Logistics, how can I help you?';
+const DEFAULT_VOICE = process.env.TWILIO_VOICE || 'Google.en-US-Chirp3-HD-Aoede';
+
+function readSetting(text, name) {
+  const re = new RegExp(`^[\\s*-]*\\**${name}\\**\\s*:\\s*\\**\\s*(.+)$`, 'im');
+  const m = String(text || '').match(re);
+  if (!m) return null;
+  const value = m[1].trim().replace(/^["“'`]+|["”'`]+$/g, '').trim();
+  return value || null;
+}
+
+function parseCallSettings(text) {
+  return {
+    greeting: readSetting(text, 'Greeting') || DEFAULT_GREETING,
+    voice: readSetting(text, 'Voice') || DEFAULT_VOICE,
+  };
+}
+
+async function getCallSettings() {
+  return parseCallSettings(await getInstructions(''));
+}
+
+module.exports = { getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };

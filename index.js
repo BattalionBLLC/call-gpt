@@ -7,6 +7,8 @@ app.use(express.urlencoded({ extended: false }));
 
 const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
+const { getCallSettings } = require('./services/instructions');
+const VoiceResponse = require('twilio').twiml.VoiceResponse;
 
 // A call is treated as over (and its brief sent) after this much silence.
 const CALL_IDLE_MS = Number(process.env.CALL_IDLE_MS) || 3 * 60 * 1000;
@@ -89,6 +91,81 @@ app.post('/webhook', async (req, res) => {
     console.error('Error in webhook handler:', error);
     return res.status(500).json({ say: 'Sorry, something went wrong.' });
   }
+});
+
+// ---- Phone calls handled directly by this app (no Studio flow needed) ----
+// Point the Twilio number's "A call comes in" webhook at POST /voice.
+// Greeting and voice come from the Todoist "Morgan: Call instructions" task.
+
+function callSessionId(body) {
+  const sid = String(body.CallSid || 'call').replace(/[^\w]/g, '');
+  const from = String(body.From || '').replace(/[^\d+]/g, '');
+  return from ? `${sid}_${from}` : sid;
+}
+
+function speak(text) {
+  return String(text || '').replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// Say something, then listen for the caller's answer.
+function sayAndListen(voice, text, retry = 0) {
+  const twiml = new VoiceResponse();
+  const gather = twiml.gather({
+    input: 'speech',
+    action: `/voice/reply?retry=${retry}`,
+    method: 'POST',
+    speechTimeout: 'auto',
+    language: 'en-US',
+    actionOnEmptyResult: true,
+  });
+  gather.say({ voice }, text);
+  // Gather always posts back (actionOnEmptyResult); this only runs if it can't.
+  twiml.redirect({ method: 'POST' }, `/voice/reply?retry=${retry}`);
+  return twiml.toString();
+}
+
+app.post('/voice', async (req, res) => {
+  const { greeting, voice } = await getCallSettings();
+  const sessionId = callSessionId(req.body);
+  const gpt = new GptService();
+  gpt.setSessionId(sessionId);
+  gpt.setGreeting(greeting);
+  touchSession(sessionId, gpt.userContext);
+  console.log(`📞 Call ${sessionId}: greeting with ${voice}`);
+  res.type('text/xml').send(sayAndListen(voice, greeting));
+});
+
+app.post('/voice/reply', async (req, res) => {
+  const { greeting, voice } = await getCallSettings();
+  const sessionId = callSessionId(req.body);
+  const heard = String(req.body.SpeechResult || '').trim();
+  const retry = Number(req.query.retry) || 0;
+
+  if (!heard) {
+    if (retry >= 2) {
+      const twiml = new VoiceResponse();
+      twiml.say({ voice }, 'Sorry, I can’t hear you. Please call back anytime. Goodbye.');
+      twiml.hangup();
+      return res.type('text/xml').send(twiml.toString());
+    }
+    return res.type('text/xml').send(sayAndListen(voice, 'Sorry, are you still there?', retry + 1));
+  }
+
+  console.log('CALLER:', heard, 'SESSION:', sessionId);
+  const gpt = new GptService();
+  gpt.setSessionId(sessionId);
+  gpt.setGreeting(greeting);
+  gpt.loadContext(loadStoredContext(sessionId));
+  let reply = '';
+  gpt.on('gptreply', (data) => { if (data.partialResponse) reply += data.partialResponse; });
+  try {
+    await gpt.completion(heard, 1);
+  } catch (err) {
+    console.error('Reply failed:', err);
+  } finally {
+    touchSession(sessionId, gpt.userContext);
+  }
+  res.type('text/xml').send(sayAndListen(voice, speak(reply) || 'Sorry, could you say that again?'));
 });
 
 // Optional: point a Twilio call status callback here to send the brief
