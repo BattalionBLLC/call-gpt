@@ -52,7 +52,8 @@ async function endCall(sessionId) {
   }
   let brief = null;
   try {
-    brief = await sendCallBrief(sessionId, entry.context);
+    const job = sessionId.startsWith('out_') ? outbound.getJob(sessionId.split('_')[1]) : null;
+    brief = await sendCallBrief(sessionId, entry.context, { name: job && job.name });
   } catch (err) {
     console.error('Call brief failed:', err);
   }

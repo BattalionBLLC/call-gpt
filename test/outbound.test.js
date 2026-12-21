@@ -34,3 +34,8 @@ test('briefs know a call Morgan placed', () => {
   expect(channelFromSession('out_CA123_+17542811459')).toBe('outbound');
   expect(callerFromSession('out_CA123_+17542811459')).toBe('+17542811459');
 });
+
+test('call transcripts leave out the hang-up marker', () => {
+  const { transcriptText } = require('../services/call-brief');
+  expect(transcriptText([{ role: 'assistant', content: 'Goodbye [END_CALL]' }])).toBe('Morgan: Goodbye');
+});

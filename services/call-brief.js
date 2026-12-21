@@ -39,7 +39,7 @@ function channelFromSession(sessionId) {
 function transcriptText(context, speaker = 'Caller') {
   return context
     .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => `${m.role === 'user' ? speaker : 'Morgan'}: ${String(m.content || '').replace(/•/g, '').trim()}`)
+    .map((m) => `${m.role === 'user' ? speaker : 'Morgan'}: ${String(m.content || '').replace(/•/g, '').replace(/\[\s*END[_ ]CALL\s*\]/gi, '').trim()}`)
     .join('\n');
 }
 
@@ -67,7 +67,7 @@ do_not_call: true only if the caller asked not to be called again.`,
   return JSON.parse(res.choices[0].message.content);
 }
 
-async function sendCallBrief(sessionId, context) {
+async function sendCallBrief(sessionId, context, { name } = {}) {
   const caller = callerFromSession(sessionId);
   const channel = CHANNELS[channelFromSession(sessionId)];
   const transcript = transcriptText(context, channel.speaker);
@@ -87,7 +87,8 @@ async function sendCallBrief(sessionId, context) {
   }
 
   const route = ROUTES[s.route] || ROUTES.admin;
-  const who = s.caller_name || caller;
+  // On calls Morgan placed, name the person she called (the summary can mix them up).
+  const who = (channel === CHANNELS.outbound && name) || s.caller_name || caller;
   const dnc = s.do_not_call ? 'DO NOT CALL AGAIN: ' : '';
   const content = `Morgan: ${dnc}${channel === CHANNELS.outbound ? `Call to ${who}` : `${channel.noun} from ${who}`}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
   const description = [
