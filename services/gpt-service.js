@@ -71,6 +71,11 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     }
   }
 
+  // Extra rules for this call only (e.g. the purpose of a call Morgan placed).
+  setExtraRules(text) {
+    this.extraRules = text || '';
+  }
+
   setSessionId(sessionId) {
     this.sessionId = sessionId || 'default';
   }
@@ -109,7 +114,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     this.updateUserContext(name, role, text);
 
     // Use the latest instructions from Todoist (built-in prompt as fallback).
-    this.userContext[0] = { role: 'system', content: await getInstructions(this.defaultPrompt, this.channel) };
+    this.userContext[0] = { role: 'system', content: (await getInstructions(this.defaultPrompt, this.channel)) + (this.extraRules || '') };
 
     const stream = await this.openai.chat.completions.create({
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',

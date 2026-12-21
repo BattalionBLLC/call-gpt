@@ -9,6 +9,7 @@ const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
 const { getCallSettings, endsCall, stripEndToken } = require('./services/instructions');
 const { parseInbound, cleanReply, twimlReply } = require('./services/messaging');
+const outbound = require('./services/outbound');
 const VoiceResponse = require('twilio').twiml.VoiceResponse;
 
 // A call is treated as over (and its brief sent) after this much silence.
@@ -49,10 +50,15 @@ async function endCall(sessionId) {
   } catch (err) {
     console.error('Could not archive transcript:', err.message);
   }
+  let brief = null;
   try {
-    await sendCallBrief(sessionId, entry.context);
+    brief = await sendCallBrief(sessionId, entry.context);
   } catch (err) {
     console.error('Call brief failed:', err);
+  }
+  // A call Morgan placed: report back on the team's request.
+  if (sessionId.startsWith('out_')) {
+    await outbound.finish(sessionId.split('_')[1], { brief }).catch((err) => console.error('Outbound report failed:', err));
   }
 }
 
@@ -102,6 +108,10 @@ app.post('/webhook', async (req, res) => {
 
 function callSessionId(body) {
   const sid = String(body.CallSid || 'call').replace(/[^\w]/g, '');
+  if (/^outbound/i.test(String(body.Direction || ''))) {
+    // A call Morgan placed: key it by the number she called.
+    return `out_${sid}_${String(body.To || '').replace(/[^\d+]/g, '')}`;
+  }
   const from = String(body.From || '').replace(/[^\d+]/g, '');
   return from ? `${sid}_${from}` : sid;
 }
@@ -171,7 +181,9 @@ app.post('/voice/reply', async (req, res) => {
   console.log('CALLER:', heard, 'SESSION:', sessionId);
   const gpt = new GptService();
   gpt.setSessionId(sessionId);
-  gpt.setGreeting(greeting);
+  const job = sessionId.startsWith('out_') ? outbound.getJob(req.body.CallSid) : null;
+  gpt.setGreeting(job ? job.opening : greeting);
+  if (job) gpt.setExtraRules(outbound.outboundRules(job));
   gpt.loadContext(loadStoredContext(sessionId));
   let reply = '';
   gpt.on('gptreply', (data) => { if (data.partialResponse) reply += data.partialResponse; });
@@ -192,6 +204,61 @@ app.post('/voice/reply', async (req, res) => {
     return res.type('text/xml').send(twiml.toString());
   }
   res.type('text/xml').send(sayAndListen(voice, speak(reply) || 'Sorry, could you say that again?'));
+});
+
+// ---- Calls Morgan places (requested in Todoist, see services/outbound.js) ----
+
+// The person (or their voicemail) picked up.
+app.post('/voice/outbound', async (req, res) => {
+  const { voice } = await getCallSettings();
+  const job = outbound.getJob(req.body.CallSid);
+  const twiml = new VoiceResponse();
+  if (!job) {
+    twiml.hangup();
+    return res.type('text/xml').send(twiml.toString());
+  }
+  const answeredBy = String(req.body.AnsweredBy || '');
+  if (/^machine|^fax/.test(answeredBy)) {
+    // Voicemail: leave a short message after the beep, then hang up.
+    job.leftVoicemail = !answeredBy.startsWith('fax');
+    outbound.saveJob(job);
+    if (job.leftVoicemail) twiml.say({ voice }, job.voicemail);
+    twiml.hangup();
+    console.log(`📼 Outbound ${req.body.CallSid}: ${answeredBy}`);
+    return res.type('text/xml').send(twiml.toString());
+  }
+  const sessionId = callSessionId(req.body);
+  job.answered = true; // the brief and report come from endCall
+  outbound.saveJob(job);
+  try {
+    const gpt = new GptService();
+    gpt.setSessionId(sessionId);
+    gpt.setGreeting(job.opening);
+    touchSession(sessionId, gpt.userContext);
+  } catch (err) {
+    console.error('Could not start outbound session:', err.message);
+  }
+  console.log(`📞 Outbound ${sessionId} answered (${answeredBy || 'unknown'})`);
+  res.type('text/xml').send(sayAndListen(voice, job.opening, 0, twiml));
+});
+
+// Twilio says the call is over (or never connected).
+app.post('/voice/outbound/status', async (req, res) => {
+  res.sendStatus(204);
+  const callSid = req.body.CallSid;
+  const status = String(req.body.CallStatus || '');
+  const job = outbound.getJob(callSid);
+  if (!job) return;
+  if (status !== 'completed') {
+    return outbound.finish(callSid, { status }).catch((err) => console.error('Outbound report failed:', err));
+  }
+  const sessionId = callSessionId({ ...req.body, Direction: 'outbound-api', To: job.to });
+  if (job.answered) {
+    // A person answered: endCall sends the brief and the report.
+    if (sessions.has(sessionId)) endCall(sessionId);
+    return;
+  }
+  outbound.finish(callSid, { voicemail: !!job.leftVoicemail }).catch((err) => console.error('Outbound report failed:', err));
 });
 
 // ---- Text messages and WhatsApp ----
@@ -268,4 +335,5 @@ process.on('unhandledRejection', (err) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server is running on port ${PORT}`);
+  outbound.startPolling();
 });
