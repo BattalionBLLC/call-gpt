@@ -16,22 +16,26 @@ const ROUTES = {
 };
 
 function callerFromSession(sessionId) {
+  if (/^fb_/.test(String(sessionId || ''))) return 'Facebook visitor'; // the id is not a phone number
   const parts = String(sessionId || '').split('_');
   const last = parts[parts.length - 1];
   return /^\+?\d{7,15}$/.test(last) ? last : 'unknown';
 }
 
-// Session ids: "<CallSid>_<number>" for calls, "sms_<number>" / "wa_<number>" for texts.
+// Session ids: "<CallSid>_<number>" for calls, "sms_<number>" / "wa_<number>" for texts,
+// "fb_<person id>" for the Facebook Page.
 const CHANNELS = {
   voice: { noun: 'Call', label: 'calls', speaker: 'Caller' },
   outbound: { noun: 'Call to', label: 'calls', speaker: 'Contact' },
   sms: { noun: 'Text', label: 'sms', speaker: 'Sender' },
   whatsapp: { noun: 'WhatsApp', label: 'whatsapp', speaker: 'Sender' },
+  facebook: { noun: 'Facebook chat', label: 'facebook', speaker: 'Visitor' },
 };
 function channelFromSession(sessionId) {
   const s = String(sessionId || '');
   if (s.startsWith('wa_')) return 'whatsapp';
   if (s.startsWith('sms_')) return 'sms';
+  if (s.startsWith('fb_')) return 'facebook';
   if (s.startsWith('out_')) return 'outbound';
   return 'voice';
 }
@@ -93,7 +97,7 @@ async function sendCallBrief(sessionId, context, { name } = {}) {
   const content = `Morgan: ${dnc}${channel === CHANNELS.outbound ? `Call to ${who}` : `${channel.noun} from ${who}`}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
   const description = [
     `**For:** ${route.who}`,
-    `**${channel === CHANNELS.voice ? 'Caller ID' : channel === CHANNELS.outbound ? 'Number called' : `${channel.noun} number`}:** ${caller}`,
+    channel === CHANNELS.facebook ? '**Reply in:** [Page inbox](https://business.facebook.com/latest/inbox/messenger)' : `**${channel === CHANNELS.voice ? 'Caller ID' : channel === CHANNELS.outbound ? 'Number called' : `${channel.noun} number`}:** ${caller}`,
     s.do_not_call ? '**They asked not to be called again.**' : null,
     s.callback_number ? `**Callback:** ${s.callback_number}` : null,
     s.email ? `**Email:** ${s.email}` : null,
