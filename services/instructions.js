@@ -38,7 +38,24 @@ Ask one question at a time. When you have what the team needs, thank them and sa
 Never ask for card numbers, bank details, passwords or ID numbers.
 Never write [END_CALL].`;
 
+// Added instead of VOICE_RULES when Morgan is chatting on the website.
+const WEB_RULES = `
+
+## How you write (always applies)
+You are chatting with a visitor in the chat box on the Battalion Logistics website, not on a phone call. The instructions above were written for calls: follow the same goals, routing and limits, adapted to chat.
+Your first message already told the visitor you are Morgan, Battalion Logistics' AI assistant.
+Keep each reply to one to three short sentences. Plain text only: no markdown, no headings, no '•' symbols.
+Ask one question at a time. You do not have their phone number, so ask for their name, a callback number and their email.
+Never ask for payment card or bank details; if they offer them, tell them not to share those in chat.
+If you give out a phone number for Battalion Logistics, it is always (931) 422-8825, never any other number.
+When you have what the team needs, thank them and say the right person will get back to them. Do not say which person or team gets their message. Never promise a time.
+Never write [END_CALL].`;
+
+// The chat box shows this as Morgan's first message.
+const WEB_GREETING = "Hi, I'm Morgan, Battalion Logistics' AI assistant. What can I help you source or ship today?";
+
 function rulesFor(channel) {
+  if (channel === 'web') return WEB_RULES;
   if (channel === 'facebook') return FACEBOOK_RULES;
   return channel === 'text' ? TEXT_RULES : VOICE_RULES;
 }
@@ -114,4 +131,4 @@ function stripEndToken(reply) {
   return String(reply || '').replace(END_TOKEN, '').trim();
 }
 
-module.exports = { TEXT_RULES, FACEBOOK_RULES, VOICE_RULES, endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };
+module.exports = { TEXT_RULES, FACEBOOK_RULES, WEB_RULES, WEB_GREETING, VOICE_RULES, endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };

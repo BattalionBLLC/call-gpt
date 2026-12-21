@@ -16,6 +16,7 @@ const ROUTES = {
 };
 
 function callerFromSession(sessionId) {
+  if (String(sessionId || '').startsWith('web_')) return 'unknown'; // website visitors have no number
   if (/^fb_/.test(String(sessionId || ''))) return 'Facebook visitor'; // the id is not a phone number
   const parts = String(sessionId || '').split('_');
   const last = parts[parts.length - 1];
@@ -30,9 +31,11 @@ const CHANNELS = {
   sms: { noun: 'Text', label: 'sms', speaker: 'Sender' },
   whatsapp: { noun: 'WhatsApp', label: 'whatsapp', speaker: 'Sender' },
   facebook: { noun: 'Facebook chat', label: 'facebook', speaker: 'Visitor' },
+  web: { noun: 'Website chat', label: 'website', speaker: 'Visitor' },
 };
 function channelFromSession(sessionId) {
   const s = String(sessionId || '');
+  if (s.startsWith('web_')) return 'web';
   if (s.startsWith('wa_')) return 'whatsapp';
   if (s.startsWith('sms_')) return 'sms';
   if (s.startsWith('fb_')) return 'facebook';
@@ -92,12 +95,12 @@ async function sendCallBrief(sessionId, context, { name } = {}) {
 
   const route = ROUTES[s.route] || ROUTES.admin;
   // On calls Morgan placed, name the person she called (the summary can mix them up).
-  const who = (channel === CHANNELS.outbound && name) || s.caller_name || caller;
+  const who = (channel === CHANNELS.outbound && name) || s.caller_name || (channel === CHANNELS.web ? 'a website visitor' : caller);
   const dnc = s.do_not_call ? 'DO NOT CALL AGAIN: ' : '';
   const content = `Morgan: ${dnc}${channel === CHANNELS.outbound ? `Call to ${who}` : `${channel.noun} from ${who}`}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
   const description = [
     `**For:** ${route.who}`,
-    channel === CHANNELS.facebook ? '**Reply in:** [Page inbox](https://business.facebook.com/latest/inbox/messenger)' : `**${channel === CHANNELS.voice ? 'Caller ID' : channel === CHANNELS.outbound ? 'Number called' : `${channel.noun} number`}:** ${caller}`,
+    channel === CHANNELS.web ? null : channel === CHANNELS.facebook ? '**Reply in:** [Page inbox](https://business.facebook.com/latest/inbox/messenger)' : `**${channel === CHANNELS.voice ? 'Caller ID' : channel === CHANNELS.outbound ? 'Number called' : `${channel.noun} number`}:** ${caller}`,
     s.do_not_call ? '**They asked not to be called again.**' : null,
     s.callback_number ? `**Callback:** ${s.callback_number}` : null,
     s.email ? `**Email:** ${s.email}` : null,
