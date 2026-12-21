@@ -62,17 +62,22 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     }
   }
 
-  // 'voice' (phone call), 'text' (SMS / WhatsApp) or 'web' (website chat):
-  // picks the reply rules. A text conversation starts with the sender's
-  // message, not a greeting; a website chat starts with the chat box greeting.
+  // 'voice' (phone call), 'text' (SMS / WhatsApp), 'facebook' (Page chat) or
+  // 'web' (website chat): picks the reply rules. A written conversation starts
+  // with the sender's message, except a website chat, which starts with the
+  // chat box greeting the visitor saw.
   setChannel(channel) {
     this.channel = channel;
     if (channel === 'web' && this.userContext.length === 2 && this.userContext[1].role === 'assistant') {
       this.userContext[1] = { role: 'assistant', content: require('./instructions').WEB_GREETING };
-    }
-    if (channel === 'text' && this.userContext.length === 2 && this.userContext[1].role === 'assistant') {
+    } else if (channel !== 'voice' && this.userContext.length === 2 && this.userContext[1].role === 'assistant') {
       this.userContext = [this.userContext[0]];
     }
+  }
+
+  // Extra rules for this call only (e.g. the purpose of a call Morgan placed).
+  setExtraRules(text) {
+    this.extraRules = text || '';
   }
 
   setSessionId(sessionId) {
@@ -113,7 +118,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     this.updateUserContext(name, role, text);
 
     // Use the latest instructions from Todoist (built-in prompt as fallback).
-    this.userContext[0] = { role: 'system', content: await getInstructions(this.defaultPrompt, this.channel) };
+    this.userContext[0] = { role: 'system', content: (await getInstructions(this.defaultPrompt, this.channel)) + (this.extraRules || '') };
 
     const stream = await this.openai.chat.completions.create({
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
@@ -121,7 +126,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
       messages: [this.userContext[0], ...this.userContext.slice(1).slice(-30)],
       ...(tools.length ? { tools } : {}),
       stream: true,
-      max_tokens: this.channel === 'text' || this.channel === 'web' ? 300 : 150,
+      max_tokens: this.channel && this.channel !== 'voice' ? 300 : 150,
       temperature: 0.4,
     });
 

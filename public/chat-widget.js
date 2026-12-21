@@ -6,7 +6,7 @@
  *
  * Optional settings on that tag:
  *   data-color="#1d3557"        bubble and header color
- *   data-phone="(754) 333-3285" shown if the chat can't connect
+ *   data-phone="(931) 422-8825" shown if the chat can't connect
  *   data-email="info@battalionlogistics.com"
  *   data-privacy="/privacy-policy/"
  *
@@ -25,7 +25,7 @@
   var BASE = script ? new URL(script.src, location.href).origin : '';
   var cfg = {
     color: (script && script.getAttribute('data-color')) || '#1d3557',
-    phone: (script && script.getAttribute('data-phone')) || '(754) 333-3285',
+    phone: (script && script.getAttribute('data-phone')) || '(931) 422-8825',
     email: (script && script.getAttribute('data-email')) || 'info@battalionlogistics.com',
     privacy: (script && script.getAttribute('data-privacy')) || '/privacy-policy/',
   };
@@ -139,7 +139,7 @@
     var d = document.createElement('div');
     d.className = 'm note';
     var digits = cfg.phone.replace(/[^\d+]/g, '');
-    d.appendChild(document.createTextNode(lead + ' You can also call or text '));
+    d.appendChild(document.createTextNode(lead + ' You can also call '));
     var tel = document.createElement('a'); tel.href = 'tel:' + digits; tel.textContent = cfg.phone;
     d.appendChild(tel);
     d.appendChild(document.createTextNode(' or email '));

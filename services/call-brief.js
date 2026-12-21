@@ -17,16 +17,20 @@ const ROUTES = {
 
 function callerFromSession(sessionId) {
   if (String(sessionId || '').startsWith('web_')) return 'unknown'; // website visitors have no number
+  if (/^fb_/.test(String(sessionId || ''))) return 'Facebook visitor'; // the id is not a phone number
   const parts = String(sessionId || '').split('_');
   const last = parts[parts.length - 1];
   return /^\+?\d{7,15}$/.test(last) ? last : 'unknown';
 }
 
-// Session ids: "<CallSid>_<number>" for calls, "sms_<number>" / "wa_<number>" for texts.
+// Session ids: "<CallSid>_<number>" for calls, "sms_<number>" / "wa_<number>" for texts,
+// "fb_<person id>" for the Facebook Page.
 const CHANNELS = {
   voice: { noun: 'Call', label: 'calls', speaker: 'Caller' },
+  outbound: { noun: 'Call to', label: 'calls', speaker: 'Contact' },
   sms: { noun: 'Text', label: 'sms', speaker: 'Sender' },
   whatsapp: { noun: 'WhatsApp', label: 'whatsapp', speaker: 'Sender' },
+  facebook: { noun: 'Facebook chat', label: 'facebook', speaker: 'Visitor' },
   web: { noun: 'Website chat', label: 'website', speaker: 'Visitor' },
 };
 function channelFromSession(sessionId) {
@@ -34,13 +38,15 @@ function channelFromSession(sessionId) {
   if (s.startsWith('web_')) return 'web';
   if (s.startsWith('wa_')) return 'whatsapp';
   if (s.startsWith('sms_')) return 'sms';
+  if (s.startsWith('fb_')) return 'facebook';
+  if (s.startsWith('out_')) return 'outbound';
   return 'voice';
 }
 
 function transcriptText(context, speaker = 'Caller') {
   return context
     .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => `${m.role === 'user' ? speaker : 'Morgan'}: ${String(m.content || '').replace(/•/g, '').trim()}`)
+    .map((m) => `${m.role === 'user' ? speaker : 'Morgan'}: ${String(m.content || '').replace(/•/g, '').replace(/\[\s*END[_ ]CALL\s*\]/gi, '').trim()}`)
     .join('\n');
 }
 
@@ -59,7 +65,8 @@ caller_name, company, callback_number, email (use "" when not given),
 reason (one sentence), details (product, quantity/volume, origin, destination, urgency, anything else useful; short bullet lines joined with \\n),
 next_step (what the team should do, one sentence),
 route: one of "sales" (new business, quotes, shipments), "billing" (invoices, payments), "admin" (carriers, vendors, general questions), "martie" (personal or needs the owner), "spam" (sales pitch, robocall, wrong number),
-urgent: true or false.`,
+urgent: true or false,
+do_not_call: true only if the caller asked not to be called again.`,
       },
       { role: 'user', content: transcript },
     ],
@@ -67,7 +74,7 @@ urgent: true or false.`,
   return JSON.parse(res.choices[0].message.content);
 }
 
-async function sendCallBrief(sessionId, context) {
+async function sendCallBrief(sessionId, context, { name } = {}) {
   const caller = callerFromSession(sessionId);
   const channel = CHANNELS[channelFromSession(sessionId)];
   const transcript = transcriptText(context, channel.speaker);
@@ -77,18 +84,24 @@ async function sendCallBrief(sessionId, context) {
 
   let s;
   try {
-    s = await summarize(transcript, channel === CHANNELS.voice ? 'phone call' : `${channel.noun} conversation`);
+    const kind = channel === CHANNELS.voice ? 'phone call'
+      : channel === CHANNELS.outbound ? 'phone call that Morgan placed (the "caller" fields describe the person Morgan called)'
+        : `${channel.noun} conversation`;
+    s = await summarize(transcript, kind);
   } catch (err) {
     console.error('Call brief summary failed, sending transcript only:', err.message);
     s = { reason: 'Summary unavailable, see transcript', route: 'admin', urgent: false };
   }
 
   const route = ROUTES[s.route] || ROUTES.admin;
-  const who = s.caller_name || (channel === CHANNELS.web ? 'a website visitor' : caller);
-  const content = `Morgan: ${channel.noun} from ${who}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
+  // On calls Morgan placed, name the person she called (the summary can mix them up).
+  const who = (channel === CHANNELS.outbound && name) || s.caller_name || (channel === CHANNELS.web ? 'a website visitor' : caller);
+  const dnc = s.do_not_call ? 'DO NOT CALL AGAIN: ' : '';
+  const content = `Morgan: ${dnc}${channel === CHANNELS.outbound ? `Call to ${who}` : `${channel.noun} from ${who}`}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
   const description = [
     `**For:** ${route.who}`,
-    channel === CHANNELS.web ? null : `**${channel === CHANNELS.voice ? 'Caller ID' : `${channel.noun} number`}:** ${caller}`,
+    channel === CHANNELS.web ? null : channel === CHANNELS.facebook ? '**Reply in:** [Page inbox](https://business.facebook.com/latest/inbox/messenger)' : `**${channel === CHANNELS.voice ? 'Caller ID' : channel === CHANNELS.outbound ? 'Number called' : `${channel.noun} number`}:** ${caller}`,
+    s.do_not_call ? '**They asked not to be called again.**' : null,
     s.callback_number ? `**Callback:** ${s.callback_number}` : null,
     s.email ? `**Email:** ${s.email}` : null,
     s.details ? `**Details:**\n${s.details}` : null,
@@ -104,7 +117,7 @@ async function sendCallBrief(sessionId, context) {
   if (!token) {
     console.log('TODOIST_API_TOKEN not set; call brief only logged:'.yellow);
     console.log(content + '\n' + description);
-    return;
+    return { summary: s };
   }
 
   const body = {
@@ -112,7 +125,7 @@ async function sendCallBrief(sessionId, context) {
     description,
     project_id: PROJECT_ID,
     section_id: SECTION_ID,
-    labels: [channel.label, ...(route.label ? [route.label] : [])],
+    labels: [channel.label, ...(channel === CHANNELS.outbound ? ['outbound'] : []), ...(s.do_not_call ? ['do-not-call'] : []), ...(route.label ? [route.label] : [])],
     priority: s.urgent ? 4 : 2,
     due_string: 'today',
   };
@@ -126,6 +139,8 @@ async function sendCallBrief(sessionId, context) {
     throw new Error(`Todoist ${res.status}: ${await res.text()}`);
   }
   console.log(`📝 Call brief sent to Todoist for ${caller}`.cyan);
+  const task = await res.json().catch(() => ({}));
+  return { summary: s, url: task.url || (task.id ? `https://app.todoist.com/app/task/${task.id}` : '') };
 }
 
 module.exports = { sendCallBrief, callerFromSession, channelFromSession, transcriptText };

@@ -40,5 +40,16 @@ test('limits one visitor, one chat, and everyone together', () => {
 test('website rules ask for contact details and never take payment info', () => {
   expect(WEB_RULES).toMatch(/callback number and their email/);
   expect(WEB_RULES).toMatch(/payment card/);
+  expect(WEB_RULES).toMatch(/\(931\) 422-8825/);
+  expect(WEB_RULES).toMatch(/Do not say which person or team/);
   expect(WEB_GREETING).toMatch(/AI assistant/);
+});
+
+test('a website chat starts from the greeting the visitor saw; other written chats do not', () => {
+  jest.resetModules();
+  const { GptService } = require('../services/gpt-service');
+  const web = new GptService(); web.setChannel('web');
+  expect(web.userContext[1].content).toBe(WEB_GREETING);
+  const fb = new GptService(); fb.setChannel('facebook');
+  expect(fb.userContext).toHaveLength(1);
 });

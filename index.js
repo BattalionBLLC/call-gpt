@@ -2,7 +2,8 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const app = express();
-app.use(express.json({ limit: '16kb' }));
+// Keep the raw body: Facebook signs it, and /facebook checks the signature.
+app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: false }));
 
 const { GptService } = require('./services/gpt-service');
@@ -12,6 +13,8 @@ const { parseInbound, cleanReply, twimlReply } = require('./services/messaging')
 const {
   originAllowed, chatSessionId, cleanMessage, cleanChatReply, clientIp, ChatLimiter, LIMIT_REPLIES,
 } = require('./services/web-chat');
+const outbound = require('./services/outbound');
+const facebook = require('./services/facebook');
 const VoiceResponse = require('twilio').twiml.VoiceResponse;
 
 // A call is treated as over (and its brief sent) after this much silence.
@@ -52,10 +55,16 @@ async function endCall(sessionId) {
   } catch (err) {
     console.error('Could not archive transcript:', err.message);
   }
+  let brief = null;
   try {
-    await sendCallBrief(sessionId, entry.context);
+    const job = sessionId.startsWith('out_') ? outbound.getJob(sessionId.split('_')[1]) : null;
+    brief = await sendCallBrief(sessionId, entry.context, { name: job && job.name });
   } catch (err) {
     console.error('Call brief failed:', err);
+  }
+  // A call Morgan placed: report back on the team's request.
+  if (sessionId.startsWith('out_')) {
+    await outbound.finish(sessionId.split('_')[1], { brief }).catch((err) => console.error('Outbound report failed:', err));
   }
 }
 
@@ -105,6 +114,10 @@ app.post('/webhook', async (req, res) => {
 
 function callSessionId(body) {
   const sid = String(body.CallSid || 'call').replace(/[^\w]/g, '');
+  if (/^outbound/i.test(String(body.Direction || ''))) {
+    // A call Morgan placed: key it by the number she called.
+    return `out_${sid}_${String(body.To || '').replace(/[^\d+]/g, '')}`;
+  }
   const from = String(body.From || '').replace(/[^\d+]/g, '');
   return from ? `${sid}_${from}` : sid;
 }
@@ -174,7 +187,9 @@ app.post('/voice/reply', async (req, res) => {
   console.log('CALLER:', heard, 'SESSION:', sessionId);
   const gpt = new GptService();
   gpt.setSessionId(sessionId);
-  gpt.setGreeting(greeting);
+  const job = sessionId.startsWith('out_') ? outbound.getJob(req.body.CallSid) : null;
+  gpt.setGreeting(job ? job.opening : greeting);
+  if (job) gpt.setExtraRules(outbound.outboundRules(job));
   gpt.loadContext(loadStoredContext(sessionId));
   let reply = '';
   gpt.on('gptreply', (data) => { if (data.partialResponse) reply += data.partialResponse; });
@@ -195,6 +210,61 @@ app.post('/voice/reply', async (req, res) => {
     return res.type('text/xml').send(twiml.toString());
   }
   res.type('text/xml').send(sayAndListen(voice, speak(reply) || 'Sorry, could you say that again?'));
+});
+
+// ---- Calls Morgan places (requested in Todoist, see services/outbound.js) ----
+
+// The person (or their voicemail) picked up.
+app.post('/voice/outbound', async (req, res) => {
+  const { voice } = await getCallSettings();
+  const job = outbound.getJob(req.body.CallSid);
+  const twiml = new VoiceResponse();
+  if (!job) {
+    twiml.hangup();
+    return res.type('text/xml').send(twiml.toString());
+  }
+  const answeredBy = String(req.body.AnsweredBy || '');
+  if (/^machine|^fax/.test(answeredBy)) {
+    // Voicemail: leave a short message after the beep, then hang up.
+    job.leftVoicemail = !answeredBy.startsWith('fax');
+    outbound.saveJob(job);
+    if (job.leftVoicemail) twiml.say({ voice }, job.voicemail);
+    twiml.hangup();
+    console.log(`📼 Outbound ${req.body.CallSid}: ${answeredBy}`);
+    return res.type('text/xml').send(twiml.toString());
+  }
+  const sessionId = callSessionId(req.body);
+  job.answered = true; // the brief and report come from endCall
+  outbound.saveJob(job);
+  try {
+    const gpt = new GptService();
+    gpt.setSessionId(sessionId);
+    gpt.setGreeting(job.opening);
+    touchSession(sessionId, gpt.userContext);
+  } catch (err) {
+    console.error('Could not start outbound session:', err.message);
+  }
+  console.log(`📞 Outbound ${sessionId} answered (${answeredBy || 'unknown'})`);
+  res.type('text/xml').send(sayAndListen(voice, job.opening, 0, twiml));
+});
+
+// Twilio says the call is over (or never connected).
+app.post('/voice/outbound/status', async (req, res) => {
+  res.sendStatus(204);
+  const callSid = req.body.CallSid;
+  const status = String(req.body.CallStatus || '');
+  const job = outbound.getJob(callSid);
+  if (!job) return;
+  if (status !== 'completed') {
+    return outbound.finish(callSid, { status }).catch((err) => console.error('Outbound report failed:', err));
+  }
+  const sessionId = callSessionId({ ...req.body, Direction: 'outbound-api', To: job.to });
+  if (job.answered) {
+    // A person answered: endCall sends the brief and the report.
+    if (sessions.has(sessionId)) endCall(sessionId);
+    return;
+  }
+  outbound.finish(callSid, { voicemail: !!job.leftVoicemail }).catch((err) => console.error('Outbound report failed:', err));
 });
 
 // ---- Text messages and WhatsApp ----
@@ -320,6 +390,60 @@ app.get('/chat/test', (req, res) => {
   res.type('html').sendFile(path.join(__dirname, 'public', 'chat-test.html'));
 });
 
+// ---- Chat on the Facebook Page ----
+// Point the Meta app's webhook at /facebook (see README). Same lead questions
+// as calls; the brief goes to Todoist after TEXT_IDLE_MS of quiet. If a
+// teammate answers from the Page inbox, Morgan leaves that chat to them.
+// Turn it off with FACEBOOK_ENABLED=false.
+const facebookChats = new facebook.ChatState();
+
+async function facebookReply(event) {
+  if (facebookChats.teamHasIt(event.person)) return;
+  facebook.showTyping(event.person);
+  let reply;
+  try {
+    const gpt = new GptService();
+    gpt.setSessionId(event.sessionId);
+    gpt.setChannel('facebook');
+    gpt.loadContext(loadStoredContext(event.sessionId, TEXT_IDLE_MS));
+    gpt.on('gptreply', (data) => { if (data.partialResponse) reply = (reply || '') + data.partialResponse; });
+    const name = gpt.userContext.length <= 1 ? await facebook.getName(event.person) : '';
+    try {
+      await gpt.completion(name ? `[Facebook message from ${name}]\n${event.input}` : event.input, 1);
+    } finally {
+      touchSession(event.sessionId, gpt.userContext, TEXT_IDLE_MS);
+    }
+    reply = cleanReply(reply || '') || 'Thanks for your message. This is Morgan, Battalion Logistics\' AI assistant. What can I help you with?';
+  } catch (err) {
+    console.error('Facebook reply failed:', err);
+    reply = 'Thanks for your message. Battalion Logistics has it, and the right person will get back to you.';
+  }
+  if (facebookChats.teamHasIt(event.person)) return; // a teammate answered meanwhile
+  await facebook.sendMessage(event.person, reply);
+}
+
+app.get('/facebook', (req, res) => {
+  const challenge = facebook.verifyChallenge(req.query);
+  if (challenge === null) return res.sendStatus(403);
+  res.type('text/plain').send(challenge);
+});
+
+app.post('/facebook', (req, res) => {
+  if (!facebook.signatureValid(req.rawBody, req.get('x-hub-signature-256'))) return res.sendStatus(403);
+  // Answer right away: Meta re-sends anything not accepted within 5 seconds.
+  res.sendStatus(200);
+  if (!facebook.enabled()) return;
+  for (const event of facebook.parseEvents(req.body)) {
+    if (event.type === 'echo') {
+      if (facebookChats.noteEcho(event)) console.log(`👤 Facebook chat fb_${event.person}: the team replied, Morgan is standing by`);
+    } else if (facebookChats.accept(event)) {
+      console.log(`💬 facebook from ${event.person}: ${event.input}`);
+      inOrder(event.sessionId, () => facebookReply(event))
+        .catch((err) => console.error('Facebook message not delivered:', err.message));
+    }
+  }
+});
+
 // Optional: point a Twilio call status callback here to send the brief
 // as soon as the caller hangs up, instead of after the idle wait.
 app.post('/call-status', (req, res) => {
@@ -327,7 +451,7 @@ app.post('/call-status', (req, res) => {
   const status = req.body.CallStatus || req.body.call_status;
   if (from && (!status || status === 'completed')) {
     for (const id of sessions.keys()) {
-      if (id.endsWith(`_${from}`) && !/^(sms|wa|web)_/.test(id)) endCall(id);
+      if (id.endsWith(`_${from}`) && !/^(sms|wa|fb|web)_/.test(id)) endCall(id);
     }
   }
   res.sendStatus(204);
@@ -349,4 +473,5 @@ process.on('unhandledRejection', (err) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server is running on port ${PORT}`);
+  outbound.startPolling();
 });
