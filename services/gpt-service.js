@@ -62,7 +62,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     }
   }
 
-  // 'voice' (phone call), 'text' (SMS / WhatsApp) or 'facebook' (Page chat):
+  // 'voice' (phone call), 'text' (SMS / WhatsApp), 'facebook' (Page chat) or 'telegram':
   // picks the reply rules. A written conversation starts with the sender's message, not a greeting.
   setChannel(channel) {
     this.channel = channel;

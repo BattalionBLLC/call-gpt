@@ -17,25 +17,28 @@ const ROUTES = {
 
 function callerFromSession(sessionId) {
   if (/^fb_/.test(String(sessionId || ''))) return 'Facebook visitor'; // the id is not a phone number
+  if (/^tg_/.test(String(sessionId || ''))) return 'Telegram visitor';
   const parts = String(sessionId || '').split('_');
   const last = parts[parts.length - 1];
   return /^\+?\d{7,15}$/.test(last) ? last : 'unknown';
 }
 
 // Session ids: "<CallSid>_<number>" for calls, "sms_<number>" / "wa_<number>" for texts,
-// "fb_<person id>" for the Facebook Page.
+// "fb_<person id>" for the Facebook Page, "tg_<person id>" for Telegram.
 const CHANNELS = {
   voice: { noun: 'Call', label: 'calls', speaker: 'Caller' },
   outbound: { noun: 'Call to', label: 'calls', speaker: 'Contact' },
   sms: { noun: 'Text', label: 'sms', speaker: 'Sender' },
   whatsapp: { noun: 'WhatsApp', label: 'whatsapp', speaker: 'Sender' },
   facebook: { noun: 'Facebook chat', label: 'facebook', speaker: 'Visitor' },
+  telegram: { noun: 'Telegram chat', label: 'telegram', speaker: 'Visitor' },
 };
 function channelFromSession(sessionId) {
   const s = String(sessionId || '');
   if (s.startsWith('wa_')) return 'whatsapp';
   if (s.startsWith('sms_')) return 'sms';
   if (s.startsWith('fb_')) return 'facebook';
+  if (s.startsWith('tg_')) return 'telegram';
   if (s.startsWith('out_')) return 'outbound';
   return 'voice';
 }
@@ -71,6 +74,14 @@ do_not_call: true only if the caller asked not to be called again.`,
   return JSON.parse(res.choices[0].message.content);
 }
 
+// How the team can answer a Telegram visitor: their public link, when they have
+// one. It is in the line the app puts in front of their first message.
+function telegramContact(context) {
+  const first = context.find((m) => m.role === 'user');
+  const m = String((first && first.content) || '').match(/^\[Telegram message from [^\]\n]*, t\.me\/(\w+)\]/);
+  return m ? `[@${m[1]} on Telegram](https://t.me/${m[1]})` : 'use the phone or email they gave (no public Telegram name)';
+}
+
 async function sendCallBrief(sessionId, context, { name } = {}) {
   const caller = callerFromSession(sessionId);
   const channel = CHANNELS[channelFromSession(sessionId)];
@@ -97,7 +108,8 @@ async function sendCallBrief(sessionId, context, { name } = {}) {
   const content = `Morgan: ${dnc}${channel === CHANNELS.outbound ? `Call to ${who}` : `${channel.noun} from ${who}`}${s.company ? ` (${s.company})` : ''}: ${s.reason || 'see brief'}`;
   const description = [
     `**For:** ${route.who}`,
-    channel === CHANNELS.facebook ? '**Reply in:** [Page inbox](https://business.facebook.com/latest/inbox/messenger)' : `**${channel === CHANNELS.voice ? 'Caller ID' : channel === CHANNELS.outbound ? 'Number called' : `${channel.noun} number`}:** ${caller}`,
+    channel === CHANNELS.telegram ? `**Reply to:** ${telegramContact(context)}`
+      : channel === CHANNELS.facebook ? '**Reply in:** [Page inbox](https://business.facebook.com/latest/inbox/messenger)' : `**${channel === CHANNELS.voice ? 'Caller ID' : channel === CHANNELS.outbound ? 'Number called' : `${channel.noun} number`}:** ${caller}`,
     s.do_not_call ? '**They asked not to be called again.**' : null,
     s.callback_number ? `**Callback:** ${s.callback_number}` : null,
     s.email ? `**Email:** ${s.email}` : null,
@@ -140,4 +152,4 @@ async function sendCallBrief(sessionId, context, { name } = {}) {
   return { summary: s, url: task.url || (task.id ? `https://app.todoist.com/app/task/${task.id}` : '') };
 }
 
-module.exports = { sendCallBrief, callerFromSession, channelFromSession, transcriptText };
+module.exports = { sendCallBrief, callerFromSession, channelFromSession, transcriptText, telegramContact };
