@@ -1,7 +1,7 @@
 // Calls Morgan places for the team.
 //
-// How to ask: add a task to the Todoist "Team Desk" section set in
-// OUTBOUND_SECTION_ID (e.g. "Morgan (calls to make)"):
+// How to ask: add a task to the Todoist "Team Desk" section
+// "Morgan (calls to make)" (OUTBOUND_SECTION_ID; "off" turns this off):
 //   Title:       Call Martie at 754-281-1459
 //   Description: what the call is about and what to find out
 // The app checks that section every minute, places the call from the Twilio
