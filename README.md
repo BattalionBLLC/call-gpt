@@ -289,3 +289,18 @@ Import your secrets from your .env file to your deployed app:
 ```bash
 fly secrets import < .env
 ```
+
+## Facebook Page chat (Morgan on the company's Page)
+
+Visitors who press "Message" on the Facebook Page chat with Morgan. Same lead questions as calls; the brief goes to Todoist ("Morgan (call briefs)", label `facebook`) after 10 minutes of quiet.
+
+Setup, in a Meta app with the Messenger use case (developers.facebook.com):
+
+1. On Render, set `FB_APP_SECRET` (App settings > Basic), `FB_VERIFY_TOKEN` (any phrase you make up) and `FB_PAGE_TOKEN` (Messenger API setup > Generate access tokens, after connecting the Page), then deploy.
+2. In the app's webhook settings, use callback URL `https://call-gpt-8b97.onrender.com/facebook` and the same verify phrase.
+3. Subscribe the Page to `messages`, `messaging_postbacks` and `message_echoes`.
+4. Publish the app, then test from a Facebook account that has no role on the app or the Page.
+
+- If someone on the team answers from the Page inbox, Morgan stays out of that chat for 12 hours (`FB_HANDOFF_MS`). This needs `message_echoes`.
+- Turn it off with `FACEBOOK_ENABLED=false` on Render. Messages then wait in the Page inbox as before.
+- Turn off Facebook's own instant reply and AI agent for the Page, or visitors get two answers.

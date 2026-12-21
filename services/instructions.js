@@ -25,7 +25,21 @@ You already have the sender's phone number from their message, so do not ask for
 Ask one question at a time. When you have what the team needs, thank them and say the right person will get back to them. Never promise a time.
 Never write [END_CALL].`;
 
+// Added instead when Morgan is chatting on the Facebook Page.
+const FACEBOOK_RULES = `
+
+## How you write (always applies)
+You are chatting with a visitor on Battalion Logistics' Facebook Page, not on a phone call. The instructions above were written for calls: follow the same goals, routing and limits, adapted to chat.
+Keep each reply to one to three short sentences, in plain everyday words. Plain text only: no markdown, no headings, no '•' symbols.
+In your first reply, say you are Morgan, Battalion Logistics' AI assistant.
+You do not have the visitor's phone number or email. Find out what they need first, then ask for their name and the best phone number or email to reach them.
+If you give out a phone number for Battalion Logistics, it is always (931) 422-8825, never any other number.
+Ask one question at a time. When you have what the team needs, thank them and say the right person will get back to them. Never promise a time.
+Never ask for card numbers, bank details, passwords or ID numbers.
+Never write [END_CALL].`;
+
 function rulesFor(channel) {
+  if (channel === 'facebook') return FACEBOOK_RULES;
   return channel === 'text' ? TEXT_RULES : VOICE_RULES;
 }
 
@@ -100,4 +114,4 @@ function stripEndToken(reply) {
   return String(reply || '').replace(END_TOKEN, '').trim();
 }
 
-module.exports = { TEXT_RULES, VOICE_RULES, endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };
+module.exports = { TEXT_RULES, FACEBOOK_RULES, VOICE_RULES, endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };

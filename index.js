@@ -2,7 +2,8 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const app = express();
-app.use(express.json());
+// Keep the raw body: Facebook signs it, and /facebook checks the signature.
+app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: false }));
 
 const { GptService } = require('./services/gpt-service');
@@ -10,6 +11,7 @@ const { sendCallBrief } = require('./services/call-brief');
 const { getCallSettings, endsCall, stripEndToken } = require('./services/instructions');
 const { parseInbound, cleanReply, twimlReply } = require('./services/messaging');
 const outbound = require('./services/outbound');
+const facebook = require('./services/facebook');
 const VoiceResponse = require('twilio').twiml.VoiceResponse;
 
 // A call is treated as over (and its brief sent) after this much silence.
@@ -311,6 +313,60 @@ app.post('/message', async (req, res) => {
   }
 });
 
+// ---- Chat on the Facebook Page ----
+// Point the Meta app's webhook at /facebook (see README). Same lead questions
+// as calls; the brief goes to Todoist after TEXT_IDLE_MS of quiet. If a
+// teammate answers from the Page inbox, Morgan leaves that chat to them.
+// Turn it off with FACEBOOK_ENABLED=false.
+const facebookChats = new facebook.ChatState();
+
+async function facebookReply(event) {
+  if (facebookChats.teamHasIt(event.person)) return;
+  facebook.showTyping(event.person);
+  let reply;
+  try {
+    const gpt = new GptService();
+    gpt.setSessionId(event.sessionId);
+    gpt.setChannel('facebook');
+    gpt.loadContext(loadStoredContext(event.sessionId, TEXT_IDLE_MS));
+    gpt.on('gptreply', (data) => { if (data.partialResponse) reply = (reply || '') + data.partialResponse; });
+    const name = gpt.userContext.length <= 1 ? await facebook.getName(event.person) : '';
+    try {
+      await gpt.completion(name ? `[Facebook message from ${name}]\n${event.input}` : event.input, 1);
+    } finally {
+      touchSession(event.sessionId, gpt.userContext, TEXT_IDLE_MS);
+    }
+    reply = cleanReply(reply || '') || 'Thanks for your message. This is Morgan, Battalion Logistics\' AI assistant. What can I help you with?';
+  } catch (err) {
+    console.error('Facebook reply failed:', err);
+    reply = 'Thanks for your message. Battalion Logistics has it, and the right person will get back to you.';
+  }
+  if (facebookChats.teamHasIt(event.person)) return; // a teammate answered meanwhile
+  await facebook.sendMessage(event.person, reply);
+}
+
+app.get('/facebook', (req, res) => {
+  const challenge = facebook.verifyChallenge(req.query);
+  if (challenge === null) return res.sendStatus(403);
+  res.type('text/plain').send(challenge);
+});
+
+app.post('/facebook', (req, res) => {
+  if (!facebook.signatureValid(req.rawBody, req.get('x-hub-signature-256'))) return res.sendStatus(403);
+  // Answer right away: Meta re-sends anything not accepted within 5 seconds.
+  res.sendStatus(200);
+  if (!facebook.enabled()) return;
+  for (const event of facebook.parseEvents(req.body)) {
+    if (event.type === 'echo') {
+      if (facebookChats.noteEcho(event)) console.log(`👤 Facebook chat fb_${event.person}: the team replied, Morgan is standing by`);
+    } else if (facebookChats.accept(event)) {
+      console.log(`💬 facebook from ${event.person}: ${event.input}`);
+      inOrder(event.sessionId, () => facebookReply(event))
+        .catch((err) => console.error('Facebook message not delivered:', err.message));
+    }
+  }
+});
+
 // Optional: point a Twilio call status callback here to send the brief
 // as soon as the caller hangs up, instead of after the idle wait.
 app.post('/call-status', (req, res) => {
@@ -318,7 +374,7 @@ app.post('/call-status', (req, res) => {
   const status = req.body.CallStatus || req.body.call_status;
   if (from && (!status || status === 'completed')) {
     for (const id of sessions.keys()) {
-      if (id.endsWith(`_${from}`) && !/^(sms|wa)_/.test(id)) endCall(id);
+      if (id.endsWith(`_${from}`) && !/^(sms|wa|fb)_/.test(id)) endCall(id);
     }
   }
   res.sendStatus(204);
