@@ -10,7 +10,7 @@ const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
 const { getCallSettings, endsCall, stripEndToken } = require('./services/instructions');
 const {
-  LANGUAGE_RULES, languagesOn, stripLanguageMarker, currentLanguage, listenSettings, voiceFor, phrase,
+  LANGUAGE_RULES, callerInput, languagesOn, stripLanguageMarker, currentLanguage, listenSettings, voiceFor, phrase,
 } = require('./services/languages');
 const { parseInbound, cleanReply, twimlReply } = require('./services/messaging');
 const {
@@ -181,7 +181,7 @@ app.post('/voice/reply', async (req, res) => {
   const { greeting, voice: englishVoice, callerLanguages } = await getCallSettings();
   const languages = languagesOn(callerLanguages, otherParty(req.body));
   const sessionId = callSessionId(req.body);
-  const heard = String(req.body.SpeechResult || '').trim();
+  const heard = callerInput(req.body);
   const retry = Number(req.query.retry) || 0;
 
   if (!heard) {

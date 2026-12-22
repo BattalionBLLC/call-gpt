@@ -87,7 +87,13 @@ Reply in the language the caller is speaking, and stay in it for the whole call,
 If the caller asks whether you speak one of these languages, say yes in that language and carry on in it.
 If the caller wants any other language, reply in simple English, say you will let the team know which language they need, and still take their details.
 Be patient with callers whose English is limited: use short, simple words, and check that you understood. Never comment on their accent or English.
-All the other rules apply the same way in every language. Keep names, emails and numbers exactly as the caller gives them. [END_CALL] stays in English.`;
+All the other rules apply the same way in every language. Keep names, emails and numbers exactly as the caller gives them. [END_CALL] stays in English.
+You have already greeted the caller: never thank them for calling again until your goodbye.
+
+## Phone numbers in other languages (only when the call is not in English)
+Spoken digits are often misheard. A word that sounds like a digit, in the middle of a number, is that digit: in Spanish "nuevo" is "nueve" (9). Never treat such a word as a name or a place.
+Ask for the callback number with its country code. Callers can also type it on their phone's keypad, then press the pound key. Offer that if a number is unclear or seems incomplete, instead of asking them to say it a third time. Numbers they typed appear as [keypad: ...] and are exact. Typing a number is not a change of language: carry on in the caller's language.
+Read the full number back one digit at a time and wait for a yes. International numbers do not always have 10 digits.`;
 
 const digits = (phone) => String(phone || '').replace(/\D/g, '').slice(-10);
 
@@ -147,7 +153,8 @@ function listenSettings(on, context, retry = 0) {
   if (!on) return ENGLISH;
   const multi = { language: 'multi', speechModel: 'deepgram_nova-3' };
   const code = currentLanguage(context);
-  if (code && code !== 'en') return { ...multi, speechTimeout: 2 }; // time to read out a number
+  // Time to read out a number, or to type it on the keypad instead.
+  if (code && code !== 'en') return { ...multi, speechTimeout: 2, input: 'dtmf speech', finishOnKey: '#' };
   if (languageSettled(context)) return ENGLISH;
   // Heard nothing: use the usual settings, in case the other recognizer is down.
   return retry > 0 ? ENGLISH : { ...multi, speechTimeout: 1 };
@@ -165,7 +172,14 @@ function phrase(code, key) {
   return (LANGUAGES[code] || LANGUAGES.en)[key];
 }
 
+// What the caller said, or the number they typed on the keypad.
+function callerInput(body) {
+  const typed = String(body.Digits || '').replace(/\D/g, '');
+  return typed ? `[keypad: ${typed}]` : String(body.SpeechResult || '').trim();
+}
+
 module.exports = {
+  callerInput,
   LANGUAGES, LANGUAGE_RULES, languagesOn, stripLanguageMarker, markedLanguage, currentLanguage,
   otherLanguages, languageSettled, listenSettings, voiceFor, phrase,
 };
