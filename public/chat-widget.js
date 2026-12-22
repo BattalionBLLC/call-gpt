@@ -10,6 +10,9 @@
  *   data-email="info@battalionlogistics.com"
  *   data-privacy="/privacy-policy/"
  *
+ * The bubble sits 88px from the right so it doesn't cover the theme's
+ * back-to-top arrow (45px wide, 30px from the right edge).
+ *
  * Everything lives inside a Shadow DOM, so the site's styles can't change
  * the bubble and the bubble's styles can't change the site.
  */
@@ -68,7 +71,7 @@
   var css = [
     ':host{all:initial}',
     '*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}',
-    '.btn{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;',
+    '.btn{position:fixed;right:88px;bottom:20px;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;',
     'background:var(--c);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;padding:0;transition:transform .15s}',
     '.btn:hover{transform:scale(1.06)}',
     '.btn:focus-visible,.x:focus-visible,.send:focus-visible{outline:3px solid #7fb3ff;outline-offset:2px}',
@@ -97,7 +100,7 @@
     '.send:disabled{opacity:.5;cursor:default}',
     '.foot{font-size:11px;color:#666;padding:0 12px 8px;background:#fff}',
     '.foot a{color:#666}',
-    '@media (max-width:480px){.panel{right:12px;bottom:80px;height:calc(100vh - 100px)}.btn{right:14px;bottom:14px}}',
+    '@media (max-width:480px){.panel{right:12px;bottom:80px;height:calc(100vh - 100px)}.btn{right:84px;bottom:14px}}',
   ].join('');
 
   root.innerHTML =
