@@ -87,7 +87,22 @@ Reply in the language the caller is speaking, and stay in it for the whole call,
 If the caller asks whether you speak one of these languages, say yes in that language and carry on in it.
 If the caller wants any other language, reply in simple English, say you will let the team know which language they need, and still take their details.
 Be patient with callers whose English is limited: use short, simple words, and check that you understood. Never comment on their accent or English.
-All the other rules apply the same way in every language. Keep names, emails and numbers exactly as the caller gives them. [END_CALL] stays in English.`;
+All the other rules apply the same way in every language. Keep names, emails and numbers exactly as the caller gives them. [END_CALL] stays in English.
+You have already greeted the caller: never thank them for calling again until your goodbye.
+
+## Phone numbers in other languages (only when the call is not in English)
+Spoken digits are often misheard. A word that sounds like a digit, in the middle of a number, is that digit: in Spanish "nuevo" is "nueve" (9). Never treat such a word as a name or a place.
+Ask for the callback number with its country code. International numbers do not always have 10 digits. Read it back one digit at a time and wait for a yes.`;
+
+// Added on every phone call, whatever the language.
+const KEYPAD_RULES = `
+
+## If you can't understand a phone number (always applies)
+Let callers say their number as usual. Only if it is still unclear or incomplete after they have repeated it once, offer the keypad: they can type the number on their phone, then press the pound key. It is optional: if they would rather say it again, let them.
+A number they typed appears as [keypad: ...] and is exact. Read it back once, one digit at a time, and carry on in the language you were speaking.`;
+
+// Lets a caller answer by typing as well as by speaking.
+const KEYPAD = { input: 'dtmf speech', finishOnKey: '#' };
 
 const digits = (phone) => String(phone || '').replace(/\D/g, '').slice(-10);
 
@@ -165,7 +180,14 @@ function phrase(code, key) {
   return (LANGUAGES[code] || LANGUAGES.en)[key];
 }
 
+// What the caller said, or the number they typed on the keypad.
+function callerInput(body) {
+  const typed = String(body.Digits || '').replace(/\D/g, '');
+  return typed ? `[keypad: ${typed}]` : String(body.SpeechResult || '').trim();
+}
+
 module.exports = {
+  KEYPAD, KEYPAD_RULES, callerInput,
   LANGUAGES, LANGUAGE_RULES, languagesOn, stripLanguageMarker, markedLanguage, currentLanguage,
   otherLanguages, languageSettled, listenSettings, voiceFor, phrase,
 };

@@ -10,7 +10,7 @@ const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
 const { getCallSettings, endsCall, stripEndToken } = require('./services/instructions');
 const {
-  LANGUAGE_RULES, languagesOn, stripLanguageMarker, currentLanguage, listenSettings, voiceFor, phrase,
+  KEYPAD, KEYPAD_RULES, LANGUAGE_RULES, callerInput, languagesOn, stripLanguageMarker, currentLanguage, listenSettings, voiceFor, phrase,
 } = require('./services/languages');
 const { parseInbound, cleanReply, twimlReply } = require('./services/messaging');
 const {
@@ -181,7 +181,7 @@ app.post('/voice/reply', async (req, res) => {
   const { greeting, voice: englishVoice, callerLanguages } = await getCallSettings();
   const languages = languagesOn(callerLanguages, otherParty(req.body));
   const sessionId = callSessionId(req.body);
-  const heard = String(req.body.SpeechResult || '').trim();
+  const heard = callerInput(req.body);
   const retry = Number(req.query.retry) || 0;
 
   if (!heard) {
@@ -194,7 +194,7 @@ app.post('/voice/reply', async (req, res) => {
       twiml.hangup();
       return res.type('text/xml').send(twiml.toString());
     }
-    return res.type('text/xml').send(sayAndListen(voice, phrase(language, 'stillThere'), listenSettings(languages, context, retry + 1), retry + 1));
+    return res.type('text/xml').send(sayAndListen(voice, phrase(language, 'stillThere'), { ...listenSettings(languages, context, retry + 1), ...KEYPAD }, retry + 1));
   }
 
   console.log('CALLER:', heard, 'SESSION:', sessionId);
@@ -202,7 +202,7 @@ app.post('/voice/reply', async (req, res) => {
   gpt.setSessionId(sessionId);
   const job = sessionId.startsWith('out_') ? outbound.getJob(req.body.CallSid) : null;
   gpt.setGreeting(job ? job.opening : greeting);
-  gpt.setExtraRules((job ? outbound.outboundRules(job) : '') + (languages ? LANGUAGE_RULES : ''));
+  gpt.setExtraRules((job ? outbound.outboundRules(job) : '') + KEYPAD_RULES + (languages ? LANGUAGE_RULES : ''));
   if (languages) gpt.setMaxTokens(300);
   gpt.loadContext(loadStoredContext(sessionId));
   let reply = '';
@@ -225,7 +225,7 @@ app.post('/voice/reply', async (req, res) => {
     setTimeout(() => endCall(sessionId), 1000); // send the call brief now
     return res.type('text/xml').send(twiml.toString());
   }
-  res.type('text/xml').send(sayAndListen(voice, speak(reply) || phrase(language, 'sayAgain'), listenSettings(languages, gpt.userContext)));
+  res.type('text/xml').send(sayAndListen(voice, speak(reply) || phrase(language, 'sayAgain'), { ...listenSettings(languages, gpt.userContext), ...KEYPAD }));
 });
 
 // ---- Calls Morgan places (requested in Todoist, see services/outbound.js) ----

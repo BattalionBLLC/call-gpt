@@ -1,5 +1,5 @@
 const {
-  LANGUAGES, LANGUAGE_RULES, languagesOn, stripLanguageMarker, currentLanguage, otherLanguages, listenSettings, voiceFor, phrase,
+  LANGUAGES, LANGUAGE_RULES, callerInput, languagesOn, stripLanguageMarker, currentLanguage, otherLanguages, listenSettings, voiceFor, phrase,
 } = require('../services/languages');
 const { parseCallSettings, endsCall } = require('../services/instructions');
 const { transcriptText } = require('../services/call-brief');
@@ -79,4 +79,10 @@ test('every language has its fixed lines and is in the rules', () => {
     expect(LANGUAGE_RULES).toContain(`[LANG:${code}] ${l.name}`);
   });
   expect(phrase(null, 'stillThere')).toBe('Sorry, are you still there?');
+});
+
+test('a typed number is passed on as typed', () => {
+  expect(callerInput({ Digits: '50422352442' })).toBe('[keypad: 50422352442]');
+  expect(callerInput({ SpeechResult: ' Hola ' })).toBe('Hola');
+  expect(callerInput({})).toBe('');
 });
