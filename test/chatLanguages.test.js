@@ -24,7 +24,7 @@ afterEach(() => { delete process.env.TODOIST_API_TOKEN; });
 
 test.each(['web_abc', 'fb_123', 'sms_+13055550100', 'wa_+13055550100'])('%s: names the language and translates', async (id) => {
   mockCreate
-    .mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', language: 'Spanish' }))
+    .mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', languages: ['Spanish'] }))
     .mockResolvedValueOnce(answer({ lines: ['Hi, what can I help you source today?', 'I need rice'] }));
   await sendCallBrief(id, chat);
   expect(brief).toMatch(/\*\*Language:\*\* Spanish\. The transcript below is translated/);
@@ -32,15 +32,24 @@ test.each(['web_abc', 'fb_123', 'sms_+13055550100', 'wa_+13055550100'])('%s: nam
 });
 
 test('an English chat is not translated and has no language line', async () => {
-  mockCreate.mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', language: 'English' }));
+  mockCreate.mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', languages: ['English'] }));
   await sendCallBrief('web_abc', [...chat.slice(0, 2), { role: 'user', content: 'I need rice' }]);
   expect(mockCreate).toHaveBeenCalledTimes(1);
   expect(brief).not.toMatch(/Language/);
 });
 
+test('names every language, even when the chat starts in English', async () => {
+  mockCreate
+    .mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', languages: ['English', 'Spanish', 'Japanese'] }))
+    .mockResolvedValueOnce(answer({ lines: ['Hi, what can I help you source today?', 'I need rice'] }));
+  await sendCallBrief('web_abc', chat);
+  expect(brief).toMatch(/\*\*Language:\*\* English, Spanish, Japanese\. The transcript below is translated/);
+  expect(mockCreate.mock.calls[0][0].messages[0].content).toMatch(/more than one request/);
+});
+
 test('keeps the original words when the translation fails', async () => {
   mockCreate
-    .mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', language: 'Spanish' }))
+    .mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', languages: ['Spanish'] }))
     .mockResolvedValueOnce(answer({ lines: ['only one line'] }));
   await sendCallBrief('web_abc', chat);
   expect(brief).toMatch(/translation failed/);
@@ -48,9 +57,9 @@ test('keeps the original words when the translation fails', async () => {
 });
 
 test('phone briefs do not ask for a language: calls carry their own marker', async () => {
-  mockCreate.mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', language: 'Spanish' }));
+  mockCreate.mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', languages: ['Spanish'] }));
   await sendCallBrief('CA1_+13055550100', chat);
-  expect(mockCreate.mock.calls[0][0].messages[0].content).not.toMatch(/main language the person wrote in/);
+  expect(mockCreate.mock.calls[0][0].messages[0].content).not.toMatch(/every language the person wrote in/);
   expect(brief).not.toMatch(/Language/);
 });
 

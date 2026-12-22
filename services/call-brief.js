@@ -83,9 +83,11 @@ const PHONE_NUMBER_KEYS = `
 callback_number must be digits only, with a leading + if a country code was given. A misheard digit word, such as "nuevo" for "nueve", is that digit. A number shown as [keypad: ...] was typed by the caller and is exact.
 callback_confirmed: true only if the caller typed the number, or said yes after the whole number was read back,`;
 
-// Written chats have no language markers, so the summary says which language it was.
+// Written chats have no language markers, so the summary says which languages were used.
+// One chat can also hold several requests: people come back after a goodbye.
 const LANGUAGE_KEY = `
-language: the main language the person wrote in, as an English word such as "Spanish" ("English" if they wrote in English or it is unclear; names, places and product words do not count),`;
+languages: every language the person wrote in, as a list of English words in order of first use, such as ["Spanish", "French"] (["English"] if it is unclear; names, places and product words do not count),
+If the conversation holds more than one request, details must cover every one, each starting with "Request 1:", "Request 2:" and so on, with the name and contact details given for it; caller_name, callback_number and email are those of the first request, and reason mentions them all,`;
 
 async function summarize(transcript, kind = 'phone call', { otherLanguage = false, askLanguage = false } = {}) {
   const openai = new OpenAI();
@@ -144,8 +146,9 @@ async function sendCallBrief(sessionId, context, { name } = {}) {
     s = { reason: 'Summary unavailable, see transcript', route: 'admin', urgent: false };
   }
 
-  const wrote = written ? String(s.language || '').trim() : '';
-  if (wrote && !/^(english|unknown|unclear|none|n\/a)\b/i.test(wrote)) {
+  const used = written ? [].concat(s.languages || []).map((l) => String(l).trim()).filter(Boolean) : [];
+  const wrote = used.join(', ');
+  if (used.some((l) => !/^(english|unknown|unclear|none|n\/a)\b/i.test(l))) {
     try {
       transcript = transcriptText(await translateContext(context), channel.speaker);
       languageNote = `**Language:** ${wrote}. The transcript below is translated into English.`;
