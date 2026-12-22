@@ -64,10 +64,19 @@ A name, address, product, email, number or single foreign word is not a change o
 Be patient with people whose English is limited: use short, simple words, and never comment on their English.
 All the other rules apply the same way in every language. Keep names, emails and numbers exactly as they wrote them.`;
 
+// Also for every written channel: the read-backs and recaps in the shared
+// instructions are for calls, where a name or number can be misheard.
+const NO_REPEAT_RULES = `
+
+## Do not repeat details back (always applies)
+The person typed their details, so you have them exactly. This replaces every instruction above to repeat, read back, spell out, confirm or recap: those are for phone calls.
+Never repeat back their name, phone number, email, company, product, quantity, place or date, and do not recap at the end. Just go on to the next question, or thank them and say the right person will get back to them.
+Only if a detail looks incomplete or mistyped (for example, an email with no @), ask about that one detail.`;
+
 function rulesFor(channel) {
-  if (channel === 'web') return WEB_RULES + WRITTEN_LANGUAGE_RULES;
-  if (channel === 'facebook') return FACEBOOK_RULES + WRITTEN_LANGUAGE_RULES;
-  return channel === 'text' ? TEXT_RULES + WRITTEN_LANGUAGE_RULES : VOICE_RULES;
+  if (channel === 'web') return WEB_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES;
+  if (channel === 'facebook') return FACEBOOK_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES;
+  return channel === 'text' ? TEXT_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES : VOICE_RULES;
 }
 
 let cached = null; // { text, at }

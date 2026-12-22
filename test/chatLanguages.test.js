@@ -61,3 +61,11 @@ test('written channels reply in the visitor\'s language; calls keep their own ru
   }
   expect(await getInstructions('base', 'voice')).not.toMatch(/latest message/);
 });
+
+test('written channels do not repeat details back; calls still do', async () => {
+  delete process.env.TODOIST_API_TOKEN;
+  for (const channel of ['web', 'facebook', 'text']) {
+    expect(await getInstructions('base', channel)).toMatch(/Do not repeat details back/);
+  }
+  expect(await getInstructions('base', 'voice')).not.toMatch(/Do not repeat details back/);
+});
