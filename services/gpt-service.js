@@ -80,6 +80,11 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     this.extraRules = text || '';
   }
 
+  // Some languages need more tokens than English for the same sentence.
+  setMaxTokens(n) {
+    this.maxTokens = n;
+  }
+
   setSessionId(sessionId) {
     this.sessionId = sessionId || 'default';
   }
@@ -126,7 +131,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
       messages: [this.userContext[0], ...this.userContext.slice(1).slice(-30)],
       ...(tools.length ? { tools } : {}),
       stream: true,
-      max_tokens: this.channel && this.channel !== 'voice' ? 300 : 150,
+      max_tokens: this.maxTokens || (this.channel && this.channel !== 'voice' ? 300 : 150),
       temperature: 0.4,
     });
 

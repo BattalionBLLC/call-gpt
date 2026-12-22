@@ -315,3 +315,11 @@ A small chat bubble where website visitors chat with Morgan. Same lead questions
 - Remove it: switch the WPCode snippet off. Or set `CHAT_ENABLED=false` on Render: the bubble then only shows the phone number and email.
 - The bubble lives in a Shadow DOM, so it cannot change the site's styles.
 - Only `CHAT_ORIGINS` (default `https://battalionlogistics.com,https://www.battalionlogistics.com`) can chat. Limits: 1000 characters a message, 30 messages per visitor per 10 minutes, 40 per chat, 300 an hour for everyone (`CHAT_MAX_PER_IP`, `CHAT_MAX_PER_CHAT`, `CHAT_MAX_PER_HOUR`).
+
+## Calls in the caller's language
+Morgan can hold a phone call in English, Spanish, French, German, Italian, Portuguese, Dutch, Russian, Hindi or Japanese (`services/languages.js`). It is off until the Todoist "Morgan: Call instructions" task has one of these lines, read within about a minute with no deploy:
+
+- `Caller languages: test 754-555-0111` turns it on only for calls with the phones listed.
+- `Caller languages: on` turns it on for everyone. Remove the line, or write `off`, for English only.
+
+The greeting stays in English. The caller's first answer is heard by Twilio's multilingual recognizer (Deepgram nova-3); English callers then go back to the usual English settings. For other languages the brief names the language and the transcript is translated into English.
