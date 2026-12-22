@@ -92,8 +92,17 @@ You have already greeted the caller: never thank them for calling again until yo
 
 ## Phone numbers in other languages (only when the call is not in English)
 Spoken digits are often misheard. A word that sounds like a digit, in the middle of a number, is that digit: in Spanish "nuevo" is "nueve" (9). Never treat such a word as a name or a place.
-Ask for the callback number with its country code. Callers can also type it on their phone's keypad, then press the pound key. Offer that if a number is unclear or seems incomplete, instead of asking them to say it a third time. Numbers they typed appear as [keypad: ...] and are exact. Typing a number is not a change of language: carry on in the caller's language.
-Read the full number back one digit at a time and wait for a yes. International numbers do not always have 10 digits.`;
+Ask for the callback number with its country code. International numbers do not always have 10 digits. Read it back one digit at a time and wait for a yes.`;
+
+// Added on every phone call, whatever the language.
+const KEYPAD_RULES = `
+
+## If you can't understand a phone number (always applies)
+Let callers say their number as usual. Only if it is still unclear or incomplete after they have repeated it once, offer the keypad: they can type the number on their phone, then press the pound key. It is optional: if they would rather say it again, let them.
+A number they typed appears as [keypad: ...] and is exact. Read it back once, one digit at a time, and carry on in the language you were speaking.`;
+
+// Lets a caller answer by typing as well as by speaking.
+const KEYPAD = { input: 'dtmf speech', finishOnKey: '#' };
 
 const digits = (phone) => String(phone || '').replace(/\D/g, '').slice(-10);
 
@@ -153,8 +162,7 @@ function listenSettings(on, context, retry = 0) {
   if (!on) return ENGLISH;
   const multi = { language: 'multi', speechModel: 'deepgram_nova-3' };
   const code = currentLanguage(context);
-  // Time to read out a number, or to type it on the keypad instead.
-  if (code && code !== 'en') return { ...multi, speechTimeout: 2, input: 'dtmf speech', finishOnKey: '#' };
+  if (code && code !== 'en') return { ...multi, speechTimeout: 2 }; // time to read out a number
   if (languageSettled(context)) return ENGLISH;
   // Heard nothing: use the usual settings, in case the other recognizer is down.
   return retry > 0 ? ENGLISH : { ...multi, speechTimeout: 1 };
@@ -179,7 +187,7 @@ function callerInput(body) {
 }
 
 module.exports = {
-  callerInput,
+  KEYPAD, KEYPAD_RULES, callerInput,
   LANGUAGES, LANGUAGE_RULES, languagesOn, stripLanguageMarker, markedLanguage, currentLanguage,
   otherLanguages, languageSettled, listenSettings, voiceFor, phrase,
 };

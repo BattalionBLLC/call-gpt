@@ -81,10 +81,7 @@ test('every language has its fixed lines and is in the rules', () => {
   expect(phrase(null, 'stillThere')).toBe('Sorry, are you still there?');
 });
 
-test('callers in another language can type a number; English calls are unchanged', () => {
-  const es = [system, greeting, user('Necesito arroz'), morgan('[LANG:es] ¿Su número?')];
-  expect(listenSettings(true, es)).toMatchObject({ input: 'dtmf speech', finishOnKey: '#' });
-  expect(listenSettings(true, [system, greeting])).not.toHaveProperty('input');
+test('a typed number is passed on as typed', () => {
   expect(callerInput({ Digits: '50422352442' })).toBe('[keypad: 50422352442]');
   expect(callerInput({ SpeechResult: ' Hola ' })).toBe('Hola');
   expect(callerInput({})).toBe('');

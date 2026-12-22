@@ -322,4 +322,6 @@ Morgan can hold a phone call in English, Spanish, French, German, Italian, Portu
 - `Caller languages: test 754-555-0111` turns it on only for calls with the phones listed.
 - `Caller languages: on` turns it on for everyone. Remove the line, or write `off`, for English only.
 
-The greeting stays in English. The caller's first answer is heard by Twilio's multilingual recognizer (Deepgram nova-3); English callers then go back to the usual English settings. For other languages the brief names the language and the transcript is translated into English. Those callers can also type a phone number on the keypad, ending with the pound key, and the brief marks a callback number the caller did not confirm.
+The greeting stays in English. The caller's first answer is heard by Twilio's multilingual recognizer (Deepgram nova-3); English callers then go back to the usual English settings. For other languages the brief names the language and the transcript is translated into English. The brief also marks a callback number the caller did not confirm.
+
+On any call, in any language, a caller can type a phone number on the keypad and press pound. Morgan offers this only when she can't understand a number they said.
