@@ -10,7 +10,7 @@ const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
 const { getCallSettings, endsCall, stripEndToken } = require('./services/instructions');
 const {
-  KEYPAD, KEYPAD_RULES, LANGUAGE_RULES, callerInput, languagesOn, stripLanguageMarker, currentLanguage, listenSettings, voiceFor, phrase,
+  KEYPAD, KEYPAD_RULES, keypadNote, dropInventedNumber, LANGUAGE_RULES, callerInput, languagesOn, stripLanguageMarker, currentLanguage, listenSettings, voiceFor, phrase,
 } = require('./services/languages');
 const { parseInbound, cleanReply, twimlReply } = require('./services/messaging');
 const {
@@ -202,9 +202,10 @@ app.post('/voice/reply', async (req, res) => {
   gpt.setSessionId(sessionId);
   const job = sessionId.startsWith('out_') ? outbound.getJob(req.body.CallSid) : null;
   gpt.setGreeting(job ? job.opening : greeting);
-  gpt.setExtraRules((job ? outbound.outboundRules(job) : '') + KEYPAD_RULES + (languages ? LANGUAGE_RULES : ''));
-  if (languages) gpt.setMaxTokens(300);
   gpt.loadContext(loadStoredContext(sessionId));
+  gpt.setExtraRules((job ? outbound.outboundRules(job) : '') + KEYPAD_RULES
+    + (languages ? LANGUAGE_RULES : '') + keypadNote(gpt.userContext, heard));
+  if (languages) gpt.setMaxTokens(300);
   let reply = '';
   gpt.on('gptreply', (data) => { if (data.partialResponse) reply += data.partialResponse; });
   try {
@@ -214,6 +215,7 @@ app.post('/voice/reply', async (req, res) => {
   } finally {
     touchSession(sessionId, gpt.userContext);
   }
+  reply = dropInventedNumber(reply, gpt.userContext);
   const language = currentLanguage(gpt.userContext);
   const voice = voiceFor(language, englishVoice);
   if (endsCall(reply)) {

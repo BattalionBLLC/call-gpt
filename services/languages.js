@@ -22,60 +22,70 @@ const LANGUAGES = {
     stillThere: 'Sorry, are you still there?',
     cantHear: 'Sorry, I can’t hear you. Please call back anytime. Goodbye.',
     sayAgain: 'Sorry, could you say that again?',
+    typeNumber: 'Please type your phone number on your keypad, then press the pound key.',
   },
   es: {
     name: 'Spanish', locale: 'es-US',
     stillThere: 'Disculpe, ¿sigue ahí?',
     cantHear: 'Disculpe, no puedo escucharle. Llámenos de nuevo cuando guste. Adiós.',
     sayAgain: 'Disculpe, ¿podría repetirlo?',
+    typeNumber: 'Por favor, marque su número de teléfono en el teclado y luego presione la tecla numeral.',
   },
   fr: {
     name: 'French', locale: 'fr-FR',
     stillThere: 'Excusez-moi, êtes-vous toujours là ?',
     cantHear: 'Désolée, je ne vous entends pas. N’hésitez pas à rappeler. Au revoir.',
     sayAgain: 'Excusez-moi, pourriez-vous répéter ?',
+    typeNumber: 'Veuillez composer votre numéro de téléphone sur le clavier, puis appuyer sur la touche dièse.',
   },
   de: {
     name: 'German', locale: 'de-DE',
     stillThere: 'Entschuldigung, sind Sie noch da?',
     cantHear: 'Entschuldigung, ich kann Sie nicht hören. Rufen Sie gerne wieder an. Auf Wiederhören.',
     sayAgain: 'Entschuldigung, könnten Sie das bitte wiederholen?',
+    typeNumber: 'Bitte geben Sie Ihre Telefonnummer über die Tastatur ein und drücken Sie dann die Raute-Taste.',
   },
   it: {
     name: 'Italian', locale: 'it-IT',
     stillThere: 'Mi scusi, è ancora in linea?',
     cantHear: 'Mi scusi, non riesco a sentirla. Ci richiami quando vuole. Arrivederci.',
     sayAgain: 'Mi scusi, potrebbe ripetere?',
+    typeNumber: 'Per favore, digiti il suo numero di telefono sulla tastiera e poi prema il tasto cancelletto.',
   },
   pt: {
     name: 'Portuguese', locale: 'pt-BR',
     stillThere: 'Desculpe, ainda está na linha?',
     cantHear: 'Desculpe, não consigo ouvir. Ligue de novo quando quiser. Até logo.',
     sayAgain: 'Desculpe, poderia repetir?',
+    typeNumber: 'Por favor, digite o seu número de telefone no teclado e depois aperte a tecla jogo da velha.',
   },
   nl: {
     name: 'Dutch', locale: 'nl-NL',
     stillThere: 'Sorry, bent u er nog?',
     cantHear: 'Sorry, ik kan u niet horen. U kunt ons altijd terugbellen. Tot ziens.',
     sayAgain: 'Sorry, kunt u dat herhalen?',
+    typeNumber: 'Toets uw telefoonnummer in op het toetsenbord en druk daarna op het hekje.',
   },
   ru: {
     name: 'Russian', locale: 'ru-RU',
     stillThere: 'Извините, вы ещё на линии?',
     cantHear: 'Извините, я вас не слышу. Пожалуйста, перезвоните в любое время. До свидания.',
     sayAgain: 'Извините, не могли бы вы повторить?',
+    typeNumber: 'Пожалуйста, наберите ваш номер телефона на клавиатуре, а затем нажмите решётку.',
   },
   hi: {
     name: 'Hindi', locale: 'hi-IN',
     stillThere: 'माफ़ कीजिए, क्या आप अभी भी लाइन पर हैं?',
     cantHear: 'माफ़ कीजिए, मुझे आपकी आवाज़ नहीं आ रही है। कृपया कभी भी दोबारा कॉल करें। नमस्ते।',
     sayAgain: 'माफ़ कीजिए, क्या आप दोबारा कह सकते हैं?',
+    typeNumber: 'कृपया अपना फ़ोन नंबर कीपैड पर टाइप करें, फिर हैश बटन दबाएँ।',
   },
   ja: {
     name: 'Japanese', locale: 'ja-JP',
     stillThere: '恐れ入りますが、まだお電話口にいらっしゃいますか？',
     cantHear: '申し訳ございません、お声が聞こえないようです。またいつでもお電話ください。失礼いたします。',
     sayAgain: '恐れ入りますが、もう一度おっしゃっていただけますか？',
+    typeNumber: 'お電話番号をキーパッドで入力してから、シャープを押してください。',
   },
 };
 
@@ -88,18 +98,21 @@ If the caller asks whether you speak one of these languages, say yes in that lan
 If the caller wants any other language, reply in simple English, say you will let the team know which language they need, and still take their details.
 Be patient with callers whose English is limited: use short, simple words, and check that you understood. Never comment on their accent or English.
 All the other rules apply the same way in every language. Keep names, emails and numbers exactly as the caller gives them. [END_CALL] stays in English.
-You have already greeted the caller: never thank them for calling again until your goodbye.
 
 ## Phone numbers in other languages (only when the call is not in English)
 Spoken digits are often misheard. A word that sounds like a digit, in the middle of a number, is that digit: in Spanish "nuevo" is "nueve" (9). Never treat such a word as a name or a place.
-Ask for the callback number with its country code. International numbers do not always have 10 digits. Read it back one digit at a time and wait for a yes.`;
+Ask for the callback number with its country code. International numbers do not always have 10 digits. Read it back one digit at a time and wait for a yes.
+
+## Your next reply
+The call is already under way and the caller has been greeted. Do not begin with a greeting or a thank-you for calling, even when you switch language. Answer what they just said. Thank them for calling only in your goodbye.`;
 
 // Added on every phone call, whatever the language.
 const KEYPAD_RULES = `
 
-## If you can't understand a phone number (always applies)
-Let callers say their number as usual. Only if it is still unclear or incomplete after they have repeated it once, offer the keypad: they can type the number on their phone, then press the pound key. It is optional: if they would rather say it again, let them.
-A number they typed appears as [keypad: ...] and is exact. Read it back once, one digit at a time, and carry on in the language you were speaking.`;
+## Phone numbers and the keypad (always applies)
+Ask for a phone number once in the normal way. If you have to ask for it again, because it was unclear, incomplete or wrong, offer the keypad in that same reply: "You can also type it on your phone's keypad, then press the pound key." This replaces any instruction above to just ask again digit by digit. It is optional: if the caller would rather say it, let them.
+A number the caller typed arrives as a message from them, written [keypad: ...], and is exact. Read it back once, one digit at a time, and carry on in the language you were speaking.
+Never write [keypad: ...] yourself. Never read back a number the caller has not given you: if you don't have it, say so.`;
 
 // Lets a caller answer by typing as well as by speaking.
 const KEYPAD = { input: 'dtmf speech', finishOnKey: '#' };
@@ -186,7 +199,36 @@ function callerInput(body) {
   return typed ? `[keypad: ${typed}]` : String(body.SpeechResult || '').trim();
 }
 
+// "Number" in each language, to spot Morgan asking for one.
+const NUMBER_WORDS = /\b(?:number|n[uú]mero|num[eé]ro|\w*nummer)\b|номер|नंबर|番号/i;
+
+// A reminder for this reply only: Morgan has already asked for a number and
+// still has no complete one, so the keypad is due.
+function keypadNote(context, heard) {
+  const asked = (context || []).slice(2).some((m) => m.role === 'assistant' && NUMBER_WORDS.test(m.content));
+  const given = [...(context || []).filter((m) => m.role === 'user').map((m) => m.content), heard]
+    .some((t) => String(t || '').replace(/\D/g, '').length >= 7);
+  if (!asked || given) return '';
+  return `
+
+## Right now
+You have already asked for a number and do not have a complete one yet. If you ask for their phone number again in this reply, offer the keypad in the same reply.`;
+}
+
+// Morgan must never claim a caller typed something: only callerInput() writes
+// [keypad: ...]. If she writes one, ask for the number instead, and correct
+// the stored conversation so the made-up number can't reach the brief.
+function dropInventedNumber(reply, context) {
+  if (!/\[\s*keypad/i.test(String(reply || ''))) return reply;
+  const code = currentLanguage(context) || 'en';
+  const fixed = `[LANG:${code}] ${phrase(code, 'typeNumber')}`;
+  const last = context[context.length - 1];
+  if (last && last.role === 'assistant') last.content = fixed;
+  return fixed;
+}
+
 module.exports = {
+  keypadNote, dropInventedNumber,
   KEYPAD, KEYPAD_RULES, callerInput,
   LANGUAGES, LANGUAGE_RULES, languagesOn, stripLanguageMarker, markedLanguage, currentLanguage,
   otherLanguages, languageSettled, listenSettings, voiceFor, phrase,

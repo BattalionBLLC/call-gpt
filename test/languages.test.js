@@ -1,5 +1,5 @@
 const {
-  LANGUAGES, LANGUAGE_RULES, callerInput, languagesOn, stripLanguageMarker, currentLanguage, otherLanguages, listenSettings, voiceFor, phrase,
+  keypadNote, dropInventedNumber, LANGUAGES, LANGUAGE_RULES, callerInput, languagesOn, stripLanguageMarker, currentLanguage, otherLanguages, listenSettings, voiceFor, phrase,
 } = require('../services/languages');
 const { parseCallSettings, endsCall } = require('../services/instructions');
 const { transcriptText } = require('../services/call-brief');
@@ -75,7 +75,7 @@ test('a language Morgan cannot speak is treated as English', () => {
 test('every language has its fixed lines and is in the rules', () => {
   expect(Object.keys(LANGUAGES)).toHaveLength(10);
   Object.entries(LANGUAGES).forEach(([code, l]) => {
-    ['stillThere', 'cantHear', 'sayAgain'].forEach((key) => expect(phrase(code, key)).toBeTruthy());
+    ['stillThere', 'cantHear', 'sayAgain', 'typeNumber'].forEach((key) => expect(phrase(code, key)).toBeTruthy());
     expect(LANGUAGE_RULES).toContain(`[LANG:${code}] ${l.name}`);
   });
   expect(phrase(null, 'stillThere')).toBe('Sorry, are you still there?');
@@ -85,4 +85,21 @@ test('a typed number is passed on as typed', () => {
   expect(callerInput({ Digits: '50422352442' })).toBe('[keypad: 50422352442]');
   expect(callerInput({ SpeechResult: ' Hola ' })).toBe('Hola');
   expect(callerInput({})).toBe('');
+});
+
+test('the keypad is due once Morgan has asked for a number and still has none', () => {
+  const asked = [system, greeting, user('Necesito arroz'), morgan('[LANG:es] ¿Cuál es su número de teléfono?')];
+  expect(keypadNote([system, greeting], 'I need rice')).toBe('');
+  expect(keypadNote(asked, 'dos ocho')).toMatch(/offer the keypad/);
+  expect(keypadNote(asked, '9545550100')).toBe('');
+  expect(keypadNote([...asked, user('[keypad: 50422352442]'), morgan('[LANG:es] ¿Es correcto?')], 'Sí')).toBe('');
+  expect(keypadNote([system, greeting, user('Hi'), morgan('What is the best number to reach you?')], 'It is 0')).toMatch(/keypad/);
+});
+
+test('a number the caller never typed is not spoken and does not reach the brief', () => {
+  const invented = 'I see you entered [keypad: 3055551234]. Is that correct?';
+  const context = [system, greeting, user('Number in here, now.'), morgan(invented)];
+  expect(dropInventedNumber(invented, context)).toMatch(/type your phone number on your keypad/);
+  expect(transcriptText(context)).not.toMatch(/3055551234/);
+  expect(dropInventedNumber('Thank you.', context)).toBe('Thank you.');
 });
