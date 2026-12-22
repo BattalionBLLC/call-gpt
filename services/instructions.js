@@ -54,10 +54,20 @@ Never write [END_CALL].`;
 // The chat box shows this as Morgan's first message.
 const WEB_GREETING = "Hi, I'm Morgan, Battalion Logistics' AI Agent. What can I help you source today?";
 
+// Added to every written channel. Calls have their own (services/languages.js),
+// because a voice can only speak some languages.
+const WRITTEN_LANGUAGE_RULES = `
+
+## The language you write in (always applies)
+Reply in the language of the person's latest message, whatever language it is, and stay in it. Your first message or greeting being in English does not matter.
+A name, address, product, email, number or single foreign word is not a change of language. If a message has no clear language (only a number, an email or an emoji), keep the language you were using, or English at the start. If they ask for a language, use it.
+Be patient with people whose English is limited: use short, simple words, and never comment on their English.
+All the other rules apply the same way in every language. Keep names, emails and numbers exactly as they wrote them.`;
+
 function rulesFor(channel) {
-  if (channel === 'web') return WEB_RULES;
-  if (channel === 'facebook') return FACEBOOK_RULES;
-  return channel === 'text' ? TEXT_RULES : VOICE_RULES;
+  if (channel === 'web') return WEB_RULES + WRITTEN_LANGUAGE_RULES;
+  if (channel === 'facebook') return FACEBOOK_RULES + WRITTEN_LANGUAGE_RULES;
+  return channel === 'text' ? TEXT_RULES + WRITTEN_LANGUAGE_RULES : VOICE_RULES;
 }
 
 let cached = null; // { text, at }

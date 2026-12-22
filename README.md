@@ -325,3 +325,6 @@ Morgan can hold a phone call in English, Spanish, French, German, Italian, Portu
 The greeting stays in English. The caller's first answer is heard by Twilio's multilingual recognizer (Deepgram nova-3); English callers then go back to the usual English settings. For other languages the brief names the language and the transcript is translated into English. The brief also marks a callback number the caller did not confirm.
 
 On any call, in any language, a caller can type a phone number on the keypad and press pound. Morgan offers this only when she can't understand a number they said.
+
+## Texts and chats in the visitor's language
+On SMS, WhatsApp, the website chat and Facebook, Morgan replies in the language the person writes in. Any language works, because there is no voice involved. The brief names the language and the transcript is translated into English. If the translation fails, the original is kept and the brief says so.
