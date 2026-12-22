@@ -5,6 +5,7 @@ test('reads greeting and voice from the Todoist instructions', () => {
   expect(parseCallSettings(text)).toEqual({
     greeting: 'Battalion Logistics, how can I help you?',
     voice: 'Polly.Joanna-Neural',
+    callerLanguages: 'off',
   });
 });
 
@@ -14,7 +15,7 @@ test('handles bold labels and curly quotes', () => {
 });
 
 test('falls back to defaults when the lines are missing', () => {
-  expect(parseCallSettings('')).toEqual({ greeting: DEFAULT_GREETING, voice: DEFAULT_VOICE });
+  expect(parseCallSettings('')).toEqual({ greeting: DEFAULT_GREETING, voice: DEFAULT_VOICE, callerLanguages: 'off' });
 });
 
 const { endsCall, stripEndToken } = require('../services/instructions');

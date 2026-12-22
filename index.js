@@ -9,6 +9,9 @@ app.use(express.urlencoded({ extended: false }));
 const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
 const { getCallSettings, endsCall, stripEndToken } = require('./services/instructions');
+const {
+  LANGUAGE_RULES, languagesOn, stripLanguageMarker, currentLanguage, listenSettings, voiceFor, phrase,
+} = require('./services/languages');
 const { parseInbound, cleanReply, twimlReply } = require('./services/messaging');
 const {
   originAllowed, chatSessionId, cleanMessage, cleanChatReply, clientIp, ChatLimiter, LIMIT_REPLIES,
@@ -123,7 +126,7 @@ function callSessionId(body) {
 }
 
 function speak(text) {
-  return stripEndToken(text).replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
+  return stripLanguageMarker(stripEndToken(text)).replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // Every call is forwarded by Google Voice, which asks the answering phone to
@@ -131,14 +134,19 @@ function speak(text) {
 // Google's prompt can start first. Set ACCEPT_DIGITS to "none" to turn off.
 const ACCEPT_DIGITS = process.env.ACCEPT_DIGITS || 'wwww1';
 
-// Say something, then listen for the caller's answer.
-function sayAndListen(voice, text, retry = 0, twiml = new VoiceResponse()) {
+// The phone number at the other end of the call.
+function otherParty(body) {
+  return /^outbound/i.test(String(body.Direction || '')) ? body.To : body.From;
+}
+
+// Say something, then listen for the caller's answer. `listen` holds the
+// speech recognition settings (see services/languages.js).
+function sayAndListen(voice, text, listen, retry = 0, twiml = new VoiceResponse()) {
   const gather = twiml.gather({
     input: 'speech',
     action: `/voice/reply?retry=${retry}`,
     method: 'POST',
-    speechTimeout: 'auto',
-    language: 'en-US',
+    ...listen,
     actionOnEmptyResult: true,
   });
   gather.say({ voice }, text);
@@ -148,7 +156,8 @@ function sayAndListen(voice, text, retry = 0, twiml = new VoiceResponse()) {
 }
 
 app.post('/voice', async (req, res) => {
-  const { greeting, voice } = await getCallSettings();
+  const { greeting, voice, callerLanguages } = await getCallSettings();
+  const listen = listenSettings(languagesOn(callerLanguages, otherParty(req.body)));
   const sessionId = callSessionId(req.body);
   try {
     const gpt = new GptService();
@@ -165,23 +174,27 @@ app.post('/voice', async (req, res) => {
     twiml.pause({ length: 1 });
   }
   console.log(`📞 Call ${sessionId} from ${req.body.From || 'unknown'}: greeting with ${voice}`);
-  res.type('text/xml').send(sayAndListen(voice, greeting, 0, twiml));
+  res.type('text/xml').send(sayAndListen(voice, greeting, listen, 0, twiml));
 });
 
 app.post('/voice/reply', async (req, res) => {
-  const { greeting, voice } = await getCallSettings();
+  const { greeting, voice: englishVoice, callerLanguages } = await getCallSettings();
+  const languages = languagesOn(callerLanguages, otherParty(req.body));
   const sessionId = callSessionId(req.body);
   const heard = String(req.body.SpeechResult || '').trim();
   const retry = Number(req.query.retry) || 0;
 
   if (!heard) {
+    const context = loadStoredContext(sessionId);
+    const language = currentLanguage(context);
+    const voice = voiceFor(language, englishVoice);
     if (retry >= 2) {
       const twiml = new VoiceResponse();
-      twiml.say({ voice }, 'Sorry, I can’t hear you. Please call back anytime. Goodbye.');
+      twiml.say({ voice }, phrase(language, 'cantHear'));
       twiml.hangup();
       return res.type('text/xml').send(twiml.toString());
     }
-    return res.type('text/xml').send(sayAndListen(voice, 'Sorry, are you still there?', retry + 1));
+    return res.type('text/xml').send(sayAndListen(voice, phrase(language, 'stillThere'), listenSettings(languages, context, retry + 1), retry + 1));
   }
 
   console.log('CALLER:', heard, 'SESSION:', sessionId);
@@ -189,7 +202,8 @@ app.post('/voice/reply', async (req, res) => {
   gpt.setSessionId(sessionId);
   const job = sessionId.startsWith('out_') ? outbound.getJob(req.body.CallSid) : null;
   gpt.setGreeting(job ? job.opening : greeting);
-  if (job) gpt.setExtraRules(outbound.outboundRules(job));
+  gpt.setExtraRules((job ? outbound.outboundRules(job) : '') + (languages ? LANGUAGE_RULES : ''));
+  if (languages) gpt.setMaxTokens(300);
   gpt.loadContext(loadStoredContext(sessionId));
   let reply = '';
   gpt.on('gptreply', (data) => { if (data.partialResponse) reply += data.partialResponse; });
@@ -200,6 +214,8 @@ app.post('/voice/reply', async (req, res) => {
   } finally {
     touchSession(sessionId, gpt.userContext);
   }
+  const language = currentLanguage(gpt.userContext);
+  const voice = voiceFor(language, englishVoice);
   if (endsCall(reply)) {
     // Morgan said goodbye: say it, then hang up.
     const twiml = new VoiceResponse();
@@ -209,14 +225,14 @@ app.post('/voice/reply', async (req, res) => {
     setTimeout(() => endCall(sessionId), 1000); // send the call brief now
     return res.type('text/xml').send(twiml.toString());
   }
-  res.type('text/xml').send(sayAndListen(voice, speak(reply) || 'Sorry, could you say that again?'));
+  res.type('text/xml').send(sayAndListen(voice, speak(reply) || phrase(language, 'sayAgain'), listenSettings(languages, gpt.userContext)));
 });
 
 // ---- Calls Morgan places (requested in Todoist, see services/outbound.js) ----
 
 // The person (or their voicemail) picked up.
 app.post('/voice/outbound', async (req, res) => {
-  const { voice } = await getCallSettings();
+  const { voice, callerLanguages } = await getCallSettings();
   const job = outbound.getJob(req.body.CallSid);
   const twiml = new VoiceResponse();
   if (!job) {
@@ -245,7 +261,7 @@ app.post('/voice/outbound', async (req, res) => {
     console.error('Could not start outbound session:', err.message);
   }
   console.log(`📞 Outbound ${sessionId} answered (${answeredBy || 'unknown'})`);
-  res.type('text/xml').send(sayAndListen(voice, job.opening, 0, twiml));
+  res.type('text/xml').send(sayAndListen(voice, job.opening, listenSettings(languagesOn(callerLanguages, job.to)), 0, twiml));
 });
 
 // Twilio says the call is over (or never connected).

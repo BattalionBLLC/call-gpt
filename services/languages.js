@@ -1,0 +1,171 @@
+// Answering callers in their own language.
+//
+// Off until the Todoist "Morgan: Call instructions" task has this line:
+//   - Caller languages: on
+// To try it on some phones only, list them instead:
+//   - Caller languages: test 754-281-1459
+// Remove the line (or write "off") to go back to English only. No deploy needed.
+//
+// How a call works when it is on: Morgan greets in English as always, and the
+// caller's first answer is heard by a recognizer that knows ten languages.
+// English callers then go back to the usual English settings. For the others,
+// Morgan keeps listening in all ten and speaks with the same named voice in
+// the caller's language. She starts each reply with a marker such as
+// [LANG:es], which is how the app knows which voice to use. The marker is
+// never spoken and never shown in briefs.
+
+// Each language Twilio's multilingual recognizer (Deepgram nova-3, "multi")
+// understands, with Morgan's own fixed lines for it.
+const LANGUAGES = {
+  en: {
+    name: 'English', locale: 'en-US',
+    stillThere: 'Sorry, are you still there?',
+    cantHear: 'Sorry, I can’t hear you. Please call back anytime. Goodbye.',
+    sayAgain: 'Sorry, could you say that again?',
+  },
+  es: {
+    name: 'Spanish', locale: 'es-US',
+    stillThere: 'Disculpe, ¿sigue ahí?',
+    cantHear: 'Disculpe, no puedo escucharle. Llámenos de nuevo cuando guste. Adiós.',
+    sayAgain: 'Disculpe, ¿podría repetirlo?',
+  },
+  fr: {
+    name: 'French', locale: 'fr-FR',
+    stillThere: 'Excusez-moi, êtes-vous toujours là ?',
+    cantHear: 'Désolée, je ne vous entends pas. N’hésitez pas à rappeler. Au revoir.',
+    sayAgain: 'Excusez-moi, pourriez-vous répéter ?',
+  },
+  de: {
+    name: 'German', locale: 'de-DE',
+    stillThere: 'Entschuldigung, sind Sie noch da?',
+    cantHear: 'Entschuldigung, ich kann Sie nicht hören. Rufen Sie gerne wieder an. Auf Wiederhören.',
+    sayAgain: 'Entschuldigung, könnten Sie das bitte wiederholen?',
+  },
+  it: {
+    name: 'Italian', locale: 'it-IT',
+    stillThere: 'Mi scusi, è ancora in linea?',
+    cantHear: 'Mi scusi, non riesco a sentirla. Ci richiami quando vuole. Arrivederci.',
+    sayAgain: 'Mi scusi, potrebbe ripetere?',
+  },
+  pt: {
+    name: 'Portuguese', locale: 'pt-BR',
+    stillThere: 'Desculpe, ainda está na linha?',
+    cantHear: 'Desculpe, não consigo ouvir. Ligue de novo quando quiser. Até logo.',
+    sayAgain: 'Desculpe, poderia repetir?',
+  },
+  nl: {
+    name: 'Dutch', locale: 'nl-NL',
+    stillThere: 'Sorry, bent u er nog?',
+    cantHear: 'Sorry, ik kan u niet horen. U kunt ons altijd terugbellen. Tot ziens.',
+    sayAgain: 'Sorry, kunt u dat herhalen?',
+  },
+  ru: {
+    name: 'Russian', locale: 'ru-RU',
+    stillThere: 'Извините, вы ещё на линии?',
+    cantHear: 'Извините, я вас не слышу. Пожалуйста, перезвоните в любое время. До свидания.',
+    sayAgain: 'Извините, не могли бы вы повторить?',
+  },
+  hi: {
+    name: 'Hindi', locale: 'hi-IN',
+    stillThere: 'माफ़ कीजिए, क्या आप अभी भी लाइन पर हैं?',
+    cantHear: 'माफ़ कीजिए, मुझे आपकी आवाज़ नहीं आ रही है। कृपया कभी भी दोबारा कॉल करें। नमस्ते।',
+    sayAgain: 'माफ़ कीजिए, क्या आप दोबारा कह सकते हैं?',
+  },
+  ja: {
+    name: 'Japanese', locale: 'ja-JP',
+    stillThere: '恐れ入りますが、まだお電話口にいらっしゃいますか？',
+    cantHear: '申し訳ございません、お声が聞こえないようです。またいつでもお電話ください。失礼いたします。',
+    sayAgain: '恐れ入りますが、もう一度おっしゃっていただけますか？',
+  },
+};
+
+const LANGUAGE_RULES = `
+
+## The caller's language (always applies)
+Start every reply with a marker for the language that reply is in: ${Object.entries(LANGUAGES).map(([code, l]) => `[LANG:${code}] ${l.name}`).join(', ')}. The caller never hears the marker.
+Reply in the language the caller is speaking, and stay in it for the whole call, including your goodbye. Switch only if the caller clearly changes language or asks you to. A name, address, product or single foreign word is not a change of language.
+If the caller asks whether you speak one of these languages, say yes in that language and carry on in it.
+If the caller wants any other language, reply in simple English, say you will let the team know which language they need, and still take their details.
+Be patient with callers whose English is limited: use short, simple words, and check that you understood. Never comment on their accent or English.
+All the other rules apply the same way in every language. Keep names, emails and numbers exactly as the caller gives them. [END_CALL] stays in English.`;
+
+const digits = (phone) => String(phone || '').replace(/\D/g, '').slice(-10);
+
+// Is this on for a call with this phone number? `setting` is the text after
+// "Caller languages:" in the instructions.
+function languagesOn(setting, phone) {
+  const value = String(setting || '').trim();
+  if (/^on\b/i.test(value)) return true;
+  if (!/^test\b/i.test(value)) return false;
+  const number = digits(phone);
+  const testers = (value.match(/\+?\d[\d\s().-]{8,}\d/g) || []).map(digits);
+  return number.length === 10 && testers.includes(number);
+}
+
+const MARKER = /\[\s*LANG\s*:\s*([a-z]{2})[^\]]*\]/gi;
+
+function stripLanguageMarker(text) {
+  return String(text || '').replace(MARKER, '').trim();
+}
+
+function markedLanguage(text) {
+  const [first] = String(text || '').matchAll(MARKER);
+  if (!first) return null;
+  const code = first[1].toLowerCase();
+  return LANGUAGES[code] ? code : 'en';
+}
+
+// Morgan's replies keep their markers in the stored conversation, so the
+// language survives a restart in the middle of a call.
+function currentLanguage(context) {
+  for (const m of [...(context || [])].reverse()) {
+    const code = m.role === 'assistant' && markedLanguage(m.content);
+    if (code) return code;
+  }
+  return null;
+}
+
+// Languages other than English used in this conversation, in order.
+function otherLanguages(context) {
+  const codes = (context || []).filter((m) => m.role === 'assistant').map((m) => markedLanguage(m.content));
+  return [...new Set(codes.filter((c) => c && c !== 'en'))];
+}
+
+// One or two words ("Hello?") don't show which language someone speaks, so
+// Morgan listens for all ten once more before settling on English.
+function languageSettled(context) {
+  if (!currentLanguage(context)) return false;
+  const heard = context.filter((m) => m.role === 'user').map((m) => String(m.content || '').trim());
+  return heard.length >= 2 || heard.some((t) => t.split(/\s+/).length >= 3);
+}
+
+const ENGLISH = { language: 'en-US', speechTimeout: 'auto' };
+
+// Twilio <Gather> settings for the next answer. This recognizer can't use
+// speechTimeout "auto": it needs whole seconds of silence.
+function listenSettings(on, context, retry = 0) {
+  if (!on) return ENGLISH;
+  const multi = { language: 'multi', speechModel: 'deepgram_nova-3' };
+  const code = currentLanguage(context);
+  if (code && code !== 'en') return { ...multi, speechTimeout: 2 }; // time to read out a number
+  if (languageSettled(context)) return ENGLISH;
+  // Heard nothing: use the usual settings, in case the other recognizer is down.
+  return retry > 0 ? ENGLISH : { ...multi, speechTimeout: 1 };
+}
+
+// The same named voice in another language: Google's Chirp3-HD voices share
+// their names across languages. Other voices don't, so those use Aoede.
+function voiceFor(code, voice) {
+  if (!code || code === 'en' || !LANGUAGES[code]) return voice;
+  const m = String(voice).match(/^Google\.[a-z]{2,3}-[A-Z]{2}-(Chirp3-HD-\w+)$/);
+  return `Google.${LANGUAGES[code].locale}-${m ? m[1] : 'Chirp3-HD-Aoede'}`;
+}
+
+function phrase(code, key) {
+  return (LANGUAGES[code] || LANGUAGES.en)[key];
+}
+
+module.exports = {
+  LANGUAGES, LANGUAGE_RULES, languagesOn, stripLanguageMarker, markedLanguage, currentLanguage,
+  otherLanguages, languageSettled, listenSettings, voiceFor, phrase,
+};

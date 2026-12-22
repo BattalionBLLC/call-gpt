@@ -113,6 +113,7 @@ function parseCallSettings(text) {
   return {
     greeting: readSetting(text, 'Greeting') || DEFAULT_GREETING,
     voice: readSetting(text, 'Voice') || DEFAULT_VOICE,
+    callerLanguages: readSetting(text, 'Caller languages') || 'off', // see services/languages.js
   };
 }
 
