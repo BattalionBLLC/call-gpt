@@ -29,7 +29,7 @@
     email: (script && script.getAttribute('data-email')) || 'info@battalionlogistics.com',
     privacy: (script && script.getAttribute('data-privacy')) || '/privacy-policy/',
   };
-  var GREETING = "Hi, I'm Morgan, Battalion Logistics' AI assistant. What can I help you source or ship today?";
+  var GREETING = "Hi, I'm Morgan, Battalion Logistics' AI Agent. What can I help you source today?";
   var SLOW_MS = 10000; // show phone and email if no answer by then
   var GIVE_UP_MS = 45000;
   var KEY = 'bl-morgan-chat';

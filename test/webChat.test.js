@@ -42,7 +42,7 @@ test('website rules ask for contact details and never take payment info', () => 
   expect(WEB_RULES).toMatch(/payment card/);
   expect(WEB_RULES).toMatch(/\(931\) 422-8825/);
   expect(WEB_RULES).toMatch(/Do not say which person or team/);
-  expect(WEB_GREETING).toMatch(/AI assistant/);
+  expect(WEB_GREETING).toBe("Hi, I'm Morgan, Battalion Logistics' AI Agent. What can I help you source today?");
 });
 
 test('a website chat starts from the greeting the visitor saw; other written chats do not', () => {
