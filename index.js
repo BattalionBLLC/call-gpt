@@ -483,6 +483,13 @@ app.get('/health', (req, res) => {
   res.type('text/plain').send(chatEnabled() ? 'ok' : 'ok chat-off');
 });
 
+// Before a deploy: how many calls and chats are open right now.
+app.get('/busy', (req, res) => {
+  const ids = [...sessions.keys()];
+  const chats = ids.filter((id) => /^(sms|wa|fb|web)_/.test(id)).length;
+  res.json({ calls: ids.length - chats, chats });
+});
+
 // Log stray async errors instead of letting them crash the server mid-call.
 process.on('unhandledRejection', (err) => {
   console.error('Unhandled rejection:', err);

@@ -1,18 +1,23 @@
 // Calls Morgan places for the team.
 //
 // How to ask: add a task to the Todoist "Team Desk" section
-// "Morgan (calls to make)" (OUTBOUND_SECTION_ID; "off" turns this off):
-//   Title:       Call Martie at 754-281-1459
-//   Description: what the call is about and what to find out
-// The app checks that section every minute, places the call from the Twilio
-// number, then comments the result on the task and completes it. The call
-// brief also lands in "Morgan (call briefs)" like any other call.
+// "Morgan (calls to make)" (OUTBOUND_SECTION_ID; "off" turns this off).
+// Any title works, e.g. "Call Martie at 754-281-1459", or "Check in" with
+// "Call Martie at 754-281-1459" in the description. The description says
+// what the call is about.
+// When: the task's due date and time. A time written in the task ("at 10am
+// tomorrow") becomes the due time. No time at all: right away.
+// Every task the app skips or cannot call gets a "Morgan:" comment saying why.
+// After the call it comments the result and completes the task (a repeating
+// task moves on to its next date). The call brief also lands in
+// "Morgan (call briefs)" like any other call.
 //
 // Needs on Render: TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.
 require('colors');
 const fs = require('fs');
 const path = require('path');
 const OpenAI = require('openai');
+const { whenToCall, formatTime } = require('./call-schedule');
 
 const TODOIST = 'https://api.todoist.com/api/v1';
 const SECTION_ID = process.env.OUTBOUND_SECTION_ID || '6jF7H9mq34XFQVX4';
@@ -43,10 +48,14 @@ function parseCallRequest(task = {}) {
   const title = String(task.content || '').trim();
   const description = String(task.description || '').trim();
   const to = parsePhone(title) || parsePhone(description);
-  const nameMatch = title.match(/^\s*(?:morgan[:,]?\s*)?(?:please\s+)?call\s+(.+?)\s+(?:at|on)\s+[+(\d]/i);
+  const nameMatch = title.match(/^\s*(?:morgan[:,]?\s*)?(?:please\s+)?call\s+(.+?)\s+(?:at|on)\s+[+(\d]/i)
+    // A plain title ("Check in") with "call Jane at 305-..." in the description.
+    || description.match(/\b[Cc]all\s+([A-Z][\w'.-]*(?:\s+[A-Z][\w'.-]*){0,2})\s+(?:at|on)\s+[+(\d]/);
   const name = nameMatch ? nameMatch[1].trim() : '';
-  // Purpose: the description, else whatever follows the number ("... about X").
-  let purpose = description;
+  const callTitle = /^\s*(?:morgan[:,]?\s*)?(?:please\s+)?call\b/i.test(title);
+  // Purpose: the description (with a plain title in front), else whatever
+  // follows the number in the title ("... about X").
+  let purpose = callTitle || !title ? description : [title, description].filter(Boolean).join('\n');
   if (!purpose) {
     const after = title.replace(/^.*?\d{4}\b/, '').replace(/^[\s,.:-]*(?:about|re|to)?\s*/i, '').trim();
     purpose = after;
@@ -212,18 +221,12 @@ function twilioClient() {
   return require('twilio')(sid, secret);
 }
 
-async function placeCall(task) {
-  const req = parseCallRequest(task);
-  if (!req.to) {
-    await addLabel(task, 'call-failed');
-    await comment(task.id, 'Morgan: I could not find a U.S. phone number in this task, so I did not call. Put the number in the title, e.g. "Call Jane at 305-555-0100", then remove the call-failed label.');
-    return;
-  }
+async function placeCall(task, req, recurring = false) {
   const base = publicUrl();
   if (!base) throw new Error('PUBLIC_URL is not set');
   const client = twilioClient();
 
-  const job = { taskId: task.id, to: req.to, name: req.name, purpose: req.purpose, ...(await planLines(req)) };
+  const job = { taskId: task.id, recurring, labels: task.labels || [], to: req.to, name: req.name, purpose: req.purpose, ...(await planLines(req)) };
   const call = await client.calls.create({
     to: req.to,
     from: FROM_NUMBER,
@@ -244,29 +247,95 @@ async function placeCall(task) {
   console.log(`📲 Outbound call ${call.sid} to ${req.to} for task ${task.id}`.cyan);
 }
 
+// Say something on a task once (per app run) rather than every minute.
+const notes = new Map(); // taskId -> note text last left
+async function noteOnce(task, text) {
+  if (notes.get(task.id) === text) return;
+  notes.set(task.id, text);
+  await comment(task.id, text);
+}
+
+async function setDue(task, at) {
+  await todoist('POST', `/tasks/${task.id}`, { due_datetime: at.toISOString() });
+}
+
+function hasLiveJob(taskId) {
+  return [...jobs.values()].some((j) => j.taskId === taskId && !j.done);
+}
+
+// Work out what to do with one request right now. Exported for tests.
+async function handleTask(task, now = new Date()) {
+  const labels = task.labels || [];
+  if (labels.includes('calling')) {
+    if (!hasLiveJob(task.id)) {
+      await noteOnce(task, 'Morgan: This task has the "calling" label, so I am skipping it. Remove that label if you want me to make this call.');
+    }
+    return 'held';
+  }
+  if (labels.some((l) => DONE_LABELS.includes(l))) return 'held'; // already explained on the task
+
+  const req = parseCallRequest(task);
+  if (!req.to) {
+    await addLabel(task, 'call-failed');
+    await comment(task.id, 'Morgan: I could not find a U.S. or Canada phone number in this task, so I did not call. Add the number to the title or description, e.g. "Call Jane at 305-555-0100", then remove the call-failed label.');
+    return 'no-number';
+  }
+
+  const when = whenToCall(task, now);
+  if (when.action === 'wait') return 'waiting';
+  if (when.action === 'skip') {
+    await addLabel(task, 'call-failed');
+    await comment(task.id, `Morgan: I did not call. ${when.reason}. Set a new due date and time, then remove the call-failed label.`);
+    return 'skipped';
+  }
+  if (when.action === 'schedule') {
+    try {
+      await setDue(task, when.at);
+      await comment(task.id, `Morgan: The task says "${when.phrase}", so I set it to call ${formatTime(when.at)}. Change the due date and time if that is wrong.`);
+    } catch (err) {
+      await noteOnce(task, `Morgan: The task says "${when.phrase}" but I could not set that time (${err.message}). Please set the due date and time yourself.`);
+    }
+    return 'scheduled';
+  }
+
+  // Due now.
+  if (!inCallingWindow(now)) {
+    await noteOnce(task, `Morgan: I only call between ${START_HOUR > 12 ? START_HOUR - 12 : START_HOUR} ${START_HOUR >= 12 ? 'PM' : 'AM'} and ${END_HOUR > 12 ? END_HOUR - 12 : END_HOUR} ${END_HOUR >= 12 ? 'PM' : 'AM'} Eastern, so this call waits until then.`);
+    return 'after-hours';
+  }
+  if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN) {
+    await noteOnce(task, 'Morgan: I cannot place calls yet: the Twilio keys are not set on Render.');
+    return 'not-set-up';
+  }
+  while (placedAt.length && Date.now() - placedAt[0] > 60 * 60 * 1000) placedAt.shift();
+  if (placedAt.length >= MAX_PER_HOUR) {
+    await noteOnce(task, `Morgan: I have placed ${MAX_PER_HOUR} calls in the last hour, which is my limit, so this one waits a little.`);
+    return 'limit';
+  }
+  inFlight.add(task.id);
+  try {
+    await placeCall(task, req, when.recurring);
+    return 'called';
+  } catch (err) {
+    console.error('Outbound call failed:', err.message);
+    await addLabel(task, 'call-failed');
+    await comment(task.id, `Morgan: I could not place this call: ${err.message}. Remove the call-failed label to try again.`);
+    return 'failed';
+  } finally {
+    inFlight.delete(task.id);
+  }
+}
+
 async function checkQueue() {
   if (!ENABLED || !process.env.TODOIST_API_TOKEN) return;
-  if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN) return; // not set up yet
-  if (!inCallingWindow()) return;
   const data = await todoist('GET', `/tasks?section_id=${encodeURIComponent(SECTION_ID)}`);
   const tasks = (Array.isArray(data) ? data : data?.results || [])
-    .filter((t) => !t.checked && !(t.labels || []).some((l) => DONE_LABELS.includes(l)) && !inFlight.has(t.id))
-    .filter((t) => /\bcall\b/i.test(t.content || ''));
+    .filter((t) => !t.checked && !t.is_deleted && !inFlight.has(t.id));
   for (const task of tasks) {
-    while (placedAt.length && Date.now() - placedAt[0] > 60 * 60 * 1000) placedAt.shift();
-    if (placedAt.length >= MAX_PER_HOUR) {
-      console.log('Outbound call limit reached for this hour; waiting.'.yellow);
-      return;
-    }
-    inFlight.add(task.id);
     try {
-      await placeCall(task);
+      await handleTask(task);
     } catch (err) {
-      console.error('Outbound call failed:', err.message);
-      await addLabel(task, 'call-failed');
-      await comment(task.id, `Morgan: I could not place this call: ${err.message}. Remove the call-failed label to try again.`);
-    } finally {
-      inFlight.delete(task.id);
+      console.error(`Call request ${task.id} failed:`, err.message);
     }
   }
 }
@@ -290,6 +359,7 @@ async function finish(callSid, result) {
   if (!job || job.done) return;
   job.done = true;
   saveJob(job);
+  if (job.recurring) return finishRecurring(job, result);
   let text;
   if (result.voicemail) {
     text = `Morgan: No one picked up, so I left a voicemail: "${job.voicemail}"`;
@@ -314,7 +384,28 @@ async function finish(callSid, result) {
   await closeTask(job.taskId);
 }
 
+// A repeating request (e.g. "every weekday at 9am"): report, clear the labels
+// so the next one is placed, and complete this one so Todoist moves it on.
+async function finishRecurring(job, result) {
+  let text;
+  if (result.voicemail) text = `Morgan: No one picked up, so I left a voicemail: "${job.voicemail}"`;
+  else if (result.status && result.status !== 'completed') text = `Morgan: No answer (${result.status.replace('-', ' ')}). I did not leave a message. I will try again next time.`;
+  else if (!job.answered && !result.brief) text = 'Morgan: The call reached a machine and I could not leave a message. I will try again next time.';
+  else if (result.brief) {
+    const s = result.brief.summary || {};
+    text = [`Morgan: Call done. ${s.reason || ''}`.trim(), s.next_step ? `Next step: ${s.next_step}` : null, result.brief.url ? `Brief: ${result.brief.url}` : null].filter(Boolean).join('\n');
+  } else text = 'Morgan: They picked up but did not say anything, so I ended the call.';
+  await comment(job.taskId, text);
+  try {
+    await todoist('POST', `/tasks/${job.taskId}`, { labels: (job.labels || []).filter((l) => !DONE_LABELS.includes(l)) });
+  } catch (err) {
+    console.error('Could not clear labels on repeating call:', err.message);
+  }
+  await closeTask(job.taskId);
+}
+
 module.exports = {
+  handleTask, notes,
   parseCallRequest, parsePhone, inCallingWindow, spokenNumber, outboundRules, fallbackLines,
   getJob, saveJob, finish, startPolling, checkQueue,
 };
