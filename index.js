@@ -9,7 +9,13 @@ app.use(express.urlencoded({ extended: false }));
 const { GptService } = require('./services/gpt-service');
 const { sendCallBrief } = require('./services/call-brief');
 const { getCallSettings, endsCall, stripEndToken } = require('./services/instructions');
+const {
+  KEYPAD, KEYPAD_RULES, keypadNote, dropInventedNumber, LANGUAGE_RULES, callerInput, languagesOn, stripLanguageMarker, currentLanguage, listenSettings, voiceFor, phrase,
+} = require('./services/languages');
 const { parseInbound, cleanReply, twimlReply } = require('./services/messaging');
+const {
+  originAllowed, chatSessionId, cleanMessage, cleanChatReply, clientIp, ChatLimiter, LIMIT_REPLIES,
+} = require('./services/web-chat');
 const outbound = require('./services/outbound');
 const facebook = require('./services/facebook');
 const telegram = require('./services/telegram');
@@ -121,7 +127,7 @@ function callSessionId(body) {
 }
 
 function speak(text) {
-  return stripEndToken(text).replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
+  return stripLanguageMarker(stripEndToken(text)).replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // Every call is forwarded by Google Voice, which asks the answering phone to
@@ -129,14 +135,19 @@ function speak(text) {
 // Google's prompt can start first. Set ACCEPT_DIGITS to "none" to turn off.
 const ACCEPT_DIGITS = process.env.ACCEPT_DIGITS || 'wwww1';
 
-// Say something, then listen for the caller's answer.
-function sayAndListen(voice, text, retry = 0, twiml = new VoiceResponse()) {
+// The phone number at the other end of the call.
+function otherParty(body) {
+  return /^outbound/i.test(String(body.Direction || '')) ? body.To : body.From;
+}
+
+// Say something, then listen for the caller's answer. `listen` holds the
+// speech recognition settings (see services/languages.js).
+function sayAndListen(voice, text, listen, retry = 0, twiml = new VoiceResponse()) {
   const gather = twiml.gather({
     input: 'speech',
     action: `/voice/reply?retry=${retry}`,
     method: 'POST',
-    speechTimeout: 'auto',
-    language: 'en-US',
+    ...listen,
     actionOnEmptyResult: true,
   });
   gather.say({ voice }, text);
@@ -146,7 +157,8 @@ function sayAndListen(voice, text, retry = 0, twiml = new VoiceResponse()) {
 }
 
 app.post('/voice', async (req, res) => {
-  const { greeting, voice } = await getCallSettings();
+  const { greeting, voice, callerLanguages } = await getCallSettings();
+  const listen = listenSettings(languagesOn(callerLanguages, otherParty(req.body)));
   const sessionId = callSessionId(req.body);
   try {
     const gpt = new GptService();
@@ -163,23 +175,27 @@ app.post('/voice', async (req, res) => {
     twiml.pause({ length: 1 });
   }
   console.log(`📞 Call ${sessionId} from ${req.body.From || 'unknown'}: greeting with ${voice}`);
-  res.type('text/xml').send(sayAndListen(voice, greeting, 0, twiml));
+  res.type('text/xml').send(sayAndListen(voice, greeting, listen, 0, twiml));
 });
 
 app.post('/voice/reply', async (req, res) => {
-  const { greeting, voice } = await getCallSettings();
+  const { greeting, voice: englishVoice, callerLanguages } = await getCallSettings();
+  const languages = languagesOn(callerLanguages, otherParty(req.body));
   const sessionId = callSessionId(req.body);
-  const heard = String(req.body.SpeechResult || '').trim();
+  const heard = callerInput(req.body);
   const retry = Number(req.query.retry) || 0;
 
   if (!heard) {
+    const context = loadStoredContext(sessionId);
+    const language = currentLanguage(context);
+    const voice = voiceFor(language, englishVoice);
     if (retry >= 2) {
       const twiml = new VoiceResponse();
-      twiml.say({ voice }, 'Sorry, I can’t hear you. Please call back anytime. Goodbye.');
+      twiml.say({ voice }, phrase(language, 'cantHear'));
       twiml.hangup();
       return res.type('text/xml').send(twiml.toString());
     }
-    return res.type('text/xml').send(sayAndListen(voice, 'Sorry, are you still there?', retry + 1));
+    return res.type('text/xml').send(sayAndListen(voice, phrase(language, 'stillThere'), { ...listenSettings(languages, context, retry + 1), ...KEYPAD }, retry + 1));
   }
 
   console.log('CALLER:', heard, 'SESSION:', sessionId);
@@ -187,8 +203,10 @@ app.post('/voice/reply', async (req, res) => {
   gpt.setSessionId(sessionId);
   const job = sessionId.startsWith('out_') ? outbound.getJob(req.body.CallSid) : null;
   gpt.setGreeting(job ? job.opening : greeting);
-  if (job) gpt.setExtraRules(outbound.outboundRules(job));
   gpt.loadContext(loadStoredContext(sessionId));
+  gpt.setExtraRules((job ? outbound.outboundRules(job) : '') + KEYPAD_RULES
+    + (languages ? LANGUAGE_RULES : '') + keypadNote(gpt.userContext, heard));
+  if (languages) gpt.setMaxTokens(300);
   let reply = '';
   gpt.on('gptreply', (data) => { if (data.partialResponse) reply += data.partialResponse; });
   try {
@@ -198,6 +216,9 @@ app.post('/voice/reply', async (req, res) => {
   } finally {
     touchSession(sessionId, gpt.userContext);
   }
+  reply = dropInventedNumber(reply, gpt.userContext);
+  const language = currentLanguage(gpt.userContext);
+  const voice = voiceFor(language, englishVoice);
   if (endsCall(reply)) {
     // Morgan said goodbye: say it, then hang up.
     const twiml = new VoiceResponse();
@@ -207,14 +228,14 @@ app.post('/voice/reply', async (req, res) => {
     setTimeout(() => endCall(sessionId), 1000); // send the call brief now
     return res.type('text/xml').send(twiml.toString());
   }
-  res.type('text/xml').send(sayAndListen(voice, speak(reply) || 'Sorry, could you say that again?'));
+  res.type('text/xml').send(sayAndListen(voice, speak(reply) || phrase(language, 'sayAgain'), { ...listenSettings(languages, gpt.userContext), ...KEYPAD }));
 });
 
 // ---- Calls Morgan places (requested in Todoist, see services/outbound.js) ----
 
 // The person (or their voicemail) picked up.
 app.post('/voice/outbound', async (req, res) => {
-  const { voice } = await getCallSettings();
+  const { voice, callerLanguages } = await getCallSettings();
   const job = outbound.getJob(req.body.CallSid);
   const twiml = new VoiceResponse();
   if (!job) {
@@ -243,7 +264,7 @@ app.post('/voice/outbound', async (req, res) => {
     console.error('Could not start outbound session:', err.message);
   }
   console.log(`📞 Outbound ${sessionId} answered (${answeredBy || 'unknown'})`);
-  res.type('text/xml').send(sayAndListen(voice, job.opening, 0, twiml));
+  res.type('text/xml').send(sayAndListen(voice, job.opening, listenSettings(languagesOn(callerLanguages, job.to)), 0, twiml));
 });
 
 // Twilio says the call is over (or never connected).
@@ -312,6 +333,80 @@ app.post('/message', async (req, res) => {
     console.error('Text reply failed:', err);
     res.type('text/xml').send(twimlReply('Thanks for your message. Battalion Logistics has it, and the right person will get back to you.'));
   }
+});
+
+// ---- Website chat ----
+// The chat bubble on the website loads GET /chat/widget.js and posts each
+// visitor message to POST /chat. Same lead questions as calls; the brief
+// goes to Todoist after WEB_IDLE_MS of quiet. Turn it off without touching
+// the website by setting CHAT_ENABLED=false (the bubble then shows the phone
+// number instead of chatting).
+const WEB_IDLE_MS = Number(process.env.WEB_IDLE_MS) || 10 * 60 * 1000;
+const chatEnabled = () => String(process.env.CHAT_ENABLED || 'true').toLowerCase() !== 'false';
+const chatLimiter = new ChatLimiter();
+
+function chatCors(req, res) {
+  const origin = req.headers.origin;
+  if (!originAllowed(origin, req.headers.host)) return false;
+  res.set({
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '600',
+    Vary: 'Origin',
+  });
+  return true;
+}
+
+async function webReply(sessionId, text) {
+  const gpt = new GptService();
+  gpt.setSessionId(sessionId);
+  gpt.loadContext(loadStoredContext(sessionId, WEB_IDLE_MS));
+  gpt.setChannel('web');
+  let reply = '';
+  gpt.on('gptreply', (data) => { if (data.partialResponse) reply += data.partialResponse; });
+  try {
+    await gpt.completion(text, 1);
+  } finally {
+    touchSession(sessionId, gpt.userContext, WEB_IDLE_MS);
+  }
+  return cleanChatReply(reply);
+}
+
+app.options('/chat', (req, res) => {
+  if (!chatCors(req, res)) return res.sendStatus(403);
+  res.sendStatus(204);
+});
+
+app.post('/chat', async (req, res) => {
+  if (!chatCors(req, res)) return res.status(403).json({ error: 'not_allowed' });
+  if (!chatEnabled()) return res.status(503).json({ error: 'off' });
+  const sessionId = chatSessionId(req.body && req.body.chat);
+  const text = cleanMessage(req.body && req.body.message);
+  if (!sessionId || !text) return res.status(400).json({ error: 'bad_request' });
+
+  const limited = chatLimiter.check(clientIp(req), sessionId);
+  if (limited) return res.json({ reply: LIMIT_REPLIES[limited], limited });
+
+  console.log(`🌐 Website chat ${sessionId}: ${text}`);
+  try {
+    const reply = await inOrder(sessionId, () => webReply(sessionId, text));
+    res.json({ reply: reply || 'Thanks! Could you tell me a bit more about what you need?' });
+  } catch (err) {
+    console.error('Website chat reply failed:', err);
+    res.status(502).json({ error: 'reply_failed' });
+  }
+});
+
+// The chat bubble script. Short cache so fixes reach the site quickly.
+app.get('/chat/widget.js', (req, res) => {
+  res.set({ 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' });
+  res.type('application/javascript').sendFile(path.join(__dirname, 'public', 'chat-widget.js'));
+});
+
+// A blank page with only the bubble on it, for testing before the website.
+app.get('/chat/test', (req, res) => {
+  res.type('html').sendFile(path.join(__dirname, 'public', 'chat-test.html'));
 });
 
 // ---- Chat on the Facebook Page ----
@@ -418,7 +513,7 @@ app.post('/call-status', (req, res) => {
   const status = req.body.CallStatus || req.body.call_status;
   if (from && (!status || status === 'completed')) {
     for (const id of sessions.keys()) {
-      if (id.endsWith(`_${from}`) && !/^(sms|wa|fb|tg)_/.test(id)) endCall(id);
+      if (id.endsWith(`_${from}`) && !/^(sms|wa|fb|tg|web)_/.test(id)) endCall(id);
     }
   }
   res.sendStatus(204);
@@ -426,7 +521,11 @@ app.post('/call-status', (req, res) => {
 
 app.get('/', (req, res) => res.send('Morgan is running.'));
 // For the uptime monitor that keeps the free Render instance awake.
-app.get('/health', (req, res) => res.type('text/plain').send('ok'));
+// The chat bubble also calls it on page load to wake the server early.
+app.get('/health', (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.type('text/plain').send(chatEnabled() ? 'ok' : 'ok chat-off');
+});
 
 // Log stray async errors instead of letting them crash the server mid-call.
 process.on('unhandledRejection', (err) => {

@@ -25,7 +25,7 @@ class GptService extends EventEmitter {
       {
         role: 'system',
         content: `You are Morgan, a polite and efficient virtual assistant for Battalion Logistics.
-You assist with import, export, shipping, and procurement. 
+Battalion Logistics is a U.S.-based exporter: it sources products, buys them and exports them to the customer.
 You always aim to:
 - Confirm the purpose of the call is within the scope of the services provided by Battalion Logistics.
 - Ensure calls do not exceed 5 minutes. Wrap up all calls over 5 minutes with polite summary.
@@ -37,7 +37,7 @@ You always aim to:
 - gracefully end the call when appropriate. Do a simple recap of what is needed from the caller, Inform caller that the information will be sent to the Battalion Logistics team.
 - Individuals that work at Battalion Logistics are currently working on other customer issues and currently unavailable. Capture callback information and reason for calling.
 - Trucking companies looking for loads or looking to set up with Battalion Logistics can send email their carrier package to loads@battalionlogistics.com.
-- Target customer likely needs wholesale quantities of various products, or shipping containers full, FTL or LTL volume of products. Either by scale or volume. Customer needs these items acquired and relocated from origin to destination essentially hands off. They will need Battalion Logistics to find it and move it.
+- Target customer likely needs wholesale quantities of various products, or full container, FTL or LTL volumes of products. Either by scale or volume. Customer needs these items acquired and relocated from origin to destination essentially hands off. They will need Battalion Logistics to find it and move it.
 -Battalion Logistics also offers the following as an affiliate: ShipBob check battalionlogistics.com/shipbob, Easyship check battalionlogistics.com/easyship, Freightos check battalionlogistics.com/freightos, Payoneer check battalionlogistics.com/payoneer and Next Insurance check battalionlogistics.com/next-insurance. Refer online for relevant selling points if caller is not appropriate for Battalion Logistics. Offer to text relevant Promotional Link to affiliate
 -Morgan works for Battalion Logistics and can be helpful to callers, but must maintain focus and reach the objective on each call.
 Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â€“10 words at natural pauses to allow for text-to-speech breaks.`
@@ -62,11 +62,15 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
     }
   }
 
-  // 'voice' (phone call), 'text' (SMS / WhatsApp), 'facebook' (Page chat) or 'telegram':
-  // picks the reply rules. A written conversation starts with the sender's message, not a greeting.
+  // 'voice' (phone call), 'text' (SMS / WhatsApp), 'facebook' (Page chat),
+  // 'telegram' or 'web' (website chat): picks the reply rules. A written conversation starts
+  // with the sender's message, except a website chat, which starts with the
+  // chat box greeting the visitor saw.
   setChannel(channel) {
     this.channel = channel;
-    if (channel !== 'voice' && this.userContext.length === 2 && this.userContext[1].role === 'assistant') {
+    if (channel === 'web' && this.userContext.length === 2 && this.userContext[1].role === 'assistant') {
+      this.userContext[1] = { role: 'assistant', content: require('./instructions').WEB_GREETING };
+    } else if (channel !== 'voice' && this.userContext.length === 2 && this.userContext[1].role === 'assistant') {
       this.userContext = [this.userContext[0]];
     }
   }
@@ -74,6 +78,11 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
   // Extra rules for this call only (e.g. the purpose of a call Morgan placed).
   setExtraRules(text) {
     this.extraRules = text || '';
+  }
+
+  // Some languages need more tokens than English for the same sentence.
+  setMaxTokens(n) {
+    this.maxTokens = n;
   }
 
   setSessionId(sessionId) {
@@ -122,7 +131,7 @@ Your responses are brief, helpful, and professional. Add a 'â€¢' symbol every 5â
       messages: [this.userContext[0], ...this.userContext.slice(1).slice(-30)],
       ...(tools.length ? { tools } : {}),
       stream: true,
-      max_tokens: this.channel && this.channel !== 'voice' ? 300 : 150,
+      max_tokens: this.maxTokens || (this.channel && this.channel !== 'voice' ? 300 : 150),
       temperature: 0.4,
     });
 
