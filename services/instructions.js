@@ -73,10 +73,19 @@ The person typed their details, so you have them exactly. This replaces every in
 Never repeat back their name, phone number, email, company, product, quantity, place or date, and do not recap at the end. Just go on to the next question, or thank them and say the right person will get back to them.
 Only if a detail looks incomplete or mistyped (for example, an email with no @), ask about that one detail.`;
 
+// Every channel, calls included (Martie, Dec 24): how Morgan describes
+// Battalion. Customers may still use these words, and Morgan must understand them.
+const WORDING_RULES = `
+
+## How you describe Battalion (always applies)
+Battalion Logistics is a U.S.-based exporter: we source products, buy them and export them to the customer.
+Never use the words "procurement", "shipping", "freight" or "veteran" to describe Battalion or what we do, and never call Battalion a shipping company, freight company, freight forwarder or logistics provider. Say export, exporter, source, supply or deliver instead.
+People may still use those words themselves, for example "I have a shipping question" or "I need procurement help". Understand them and help as usual: treat a shipping or delivery question as a question about their order or delivery. If they call Battalion a shipping or freight company, correct it gently once: we're an exporter, we buy the products and export them to you.`;
+
 function rulesFor(channel) {
-  if (channel === 'web') return WEB_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES;
-  if (channel === 'facebook') return FACEBOOK_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES;
-  return channel === 'text' ? TEXT_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES : VOICE_RULES;
+  if (channel === 'web') return WEB_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES + WORDING_RULES;
+  if (channel === 'facebook') return FACEBOOK_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES + WORDING_RULES;
+  return (channel === 'text' ? TEXT_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES : VOICE_RULES) + WORDING_RULES;
 }
 
 let cached = null; // { text, at }
@@ -151,4 +160,4 @@ function stripEndToken(reply) {
   return String(reply || '').replace(END_TOKEN, '').trim();
 }
 
-module.exports = { TEXT_RULES, FACEBOOK_RULES, WEB_RULES, WEB_GREETING, VOICE_RULES, endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };
+module.exports = { WORDING_RULES, TEXT_RULES, FACEBOOK_RULES, WEB_RULES, WEB_GREETING, VOICE_RULES, endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };

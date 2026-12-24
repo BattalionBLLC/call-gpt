@@ -98,7 +98,7 @@ async function summarize(transcript, kind = 'phone call', { otherLanguage = fals
     messages: [
       {
         role: 'system',
-        content: `Summarize this ${kind} to Battalion Logistics (import, export, shipping, procurement) for the team.
+        content: `Summarize this ${kind} to Battalion Logistics (a U.S.-based exporter that sources, buys and exports products) for the team.
 Write every value in English, whatever language the conversation is in.
 Return JSON with keys:
 caller_name, company, callback_number, email (use "" when not given),${otherLanguage ? PHONE_NUMBER_KEYS : ''}${askLanguage ? LANGUAGE_KEY : ''}
