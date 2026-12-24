@@ -53,3 +53,21 @@ test('a website chat starts from the greeting the visitor saw; other written cha
   const fb = new GptService(); fb.setChannel('facebook');
   expect(fb.userContext).toHaveLength(1);
 });
+
+describe('wording rules (Martie, Dec 24)', () => {
+  const { WORDING_RULES } = require('../services/instructions');
+  test('every channel gets the rule on how to describe Battalion', async () => {
+    const { getInstructions } = require('../services/instructions');
+    for (const ch of ['voice', 'text', 'web', 'facebook']) {
+      const out = await getInstructions('base', ch);
+      expect(out).toContain('How you describe Battalion');
+    }
+    expect(WORDING_RULES).toMatch(/Never use the words "procurement", "shipping", "freight" or "veteran"/);
+  });
+  test('the chat starter buttons avoid those words', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../public/chat-widget.js'), 'utf8');
+    const starters = src.match(/var STARTERS = \[(.*?)\];/)[1];
+    expect(starters).toContain('Question about my order');
+    expect(starters).not.toMatch(/shipping|freight|procure|veteran/i);
+  });
+});

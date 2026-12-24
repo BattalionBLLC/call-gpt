@@ -42,7 +42,7 @@
   var TEASER_KEY = 'bl-morgan-teaser-closed';
   var TEASER_QUIET_MS = 7 * 24 * 60 * 60 * 1000;
   // One-tap starters shown under the greeting until the visitor writes.
-  var STARTERS = ['Source a product', 'Get a quote', 'Shipping question', 'Something else'];
+  var STARTERS = ['Source a product', 'Get a quote', 'Question about my order', 'Something else'];
 
   // ---- saved state (per browser tab; survives moving between pages) ----
   function load() {
