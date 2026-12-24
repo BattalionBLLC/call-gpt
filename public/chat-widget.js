@@ -36,6 +36,13 @@
   var SLOW_MS = 10000; // show phone and email if no answer by then
   var GIVE_UP_MS = 45000;
   var KEY = 'bl-morgan-chat';
+  // A small greeting pops up beside the bubble a few seconds after someone
+  // lands, once per visit. Closing it keeps it away for a week.
+  var TEASER_MS = window.matchMedia && matchMedia('(max-width:480px)').matches ? 12000 : 6000;
+  var TEASER_KEY = 'bl-morgan-teaser-closed';
+  var TEASER_QUIET_MS = 7 * 24 * 60 * 60 * 1000;
+  // One-tap starters shown under the greeting until the visitor writes.
+  var STARTERS = ['Source a product', 'Get a quote', 'Shipping question', 'Something else'];
 
   // ---- saved state (per browser tab; survives moving between pages) ----
   function load() {
@@ -100,7 +107,20 @@
     '.send:disabled{opacity:.5;cursor:default}',
     '.foot{font-size:11px;color:#666;padding:0 12px 8px;background:#fff}',
     '.foot a{color:#666}',
-    '@media (max-width:480px){.panel{right:12px;bottom:80px;height:calc(100vh - 100px)}.btn{right:84px;bottom:14px}}',
+    '.teaser{position:fixed;right:88px;bottom:88px;width:260px;max-width:calc(100vw - 100px);background:#fff;color:#1a1a1a;border-radius:12px;',
+    'box-shadow:0 6px 24px rgba(0,0,0,.2);padding:12px 32px 12px 14px;font-size:14px;line-height:1.4;cursor:pointer;display:none;animation:up .25s ease-out}',
+    '.teaser.on{display:block}',
+    '.teaser b{display:block;font-size:13px;margin-bottom:2px;color:var(--c)}',
+    '.tx{position:absolute;top:4px;right:4px;width:26px;height:26px;border:0;background:transparent;color:#666;font-size:18px;line-height:1;cursor:pointer;border-radius:6px}',
+    '.tx:focus-visible,.teaser:focus-visible,.chip:focus-visible{outline:3px solid #7fb3ff;outline-offset:2px}',
+    '.badge{position:absolute;top:-2px;right:-2px;width:14px;height:14px;border-radius:50%;background:#e63946;border:2px solid #fff;display:none}',
+    '.badge.on{display:block}',
+    '.chips{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;max-width:100%}',
+    '.chip{border:1px solid var(--c);color:var(--c);background:#fff;border-radius:16px;padding:6px 12px;font-size:14px;cursor:pointer}',
+    '.chip:hover{background:var(--c);color:#fff}',
+    '@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}',
+    '@media (prefers-reduced-motion:reduce){.teaser{animation:none}}',
+    '@media (max-width:480px){.panel{right:12px;bottom:80px;height:calc(100vh - 100px)}.btn{right:84px;bottom:14px}.teaser{right:84px;bottom:80px}}',
   ].join('');
 
   root.innerHTML =
@@ -113,15 +133,22 @@
       '<button class="send" type="submit">Send</button></form>' +
       '<div class="foot">AI assistant. Please don’t share payment details. <a target="_blank" rel="noopener">Privacy</a></div>' +
     '</div>' +
+    '<div class="teaser" role="button" tabindex="0" aria-label="Open chat with Morgan">' +
+      '<b>Morgan</b><span class="tt"></span>' +
+      '<button class="tx" type="button" aria-label="Close this message">&times;</button>' +
+    '</div>' +
     '<button class="btn" type="button" aria-label="Chat with us" aria-expanded="false">' +
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></svg>' +
+      '<span class="badge"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></svg>' +
     '</button>';
 
   var $ = function (s) { return root.querySelector(s); };
   var panel = $('.panel'), log = $('.log'), form = $('form'), input = $('textarea'),
     send = $('.send'), btn = $('.btn'), close = $('.x');
+  var teaser = $('.teaser'), badge = $('.badge');
   root.querySelector('.panel').style.setProperty('--c', cfg.color);
   btn.style.setProperty('--c', cfg.color);
+  teaser.style.setProperty('--c', cfg.color);
+  $('.tt').textContent = GREETING;
   $('.foot a').href = cfg.privacy;
 
   var dots = document.createElement('div');
@@ -157,7 +184,39 @@
     log.innerHTML = '';
     log.appendChild(dots);
     bubble('bot', GREETING);
+    if (!state.msgs.length) {
+      var chips = document.createElement('div');
+      chips.className = 'chips';
+      STARTERS.forEach(function (label) {
+        var c = document.createElement('button');
+        c.type = 'button'; c.className = 'chip'; c.textContent = label;
+        c.addEventListener('click', function () {
+          if (busy) return;
+          chips.remove();
+          sendMessage(label);
+        });
+        chips.appendChild(c);
+      });
+      log.insertBefore(chips, dots);
+    }
     state.msgs.forEach(function (m) { bubble(m.me ? 'me' : 'bot', m.t); });
+  }
+
+  // ---- greeting beside the bubble ----
+  function teaserClosedRecently() {
+    try { return Date.now() - Number(localStorage.getItem(TEASER_KEY) || 0) < TEASER_QUIET_MS; } catch (e) { return false; }
+  }
+  function hideTeaser(remember) {
+    teaser.classList.remove('on');
+    badge.classList.remove('on');
+    if (remember) { try { localStorage.setItem(TEASER_KEY, String(Date.now())); } catch (e) { /* private mode */ } }
+  }
+  function maybeShowTeaser() {
+    if (state.open || state.teased || state.msgs.length || teaserClosedRecently()) return;
+    state.teased = true; // once per visit, even across pages
+    save();
+    teaser.classList.add('on');
+    badge.classList.add('on');
   }
 
   function setOpen(open) {
@@ -166,12 +225,15 @@
     panel.classList.toggle('open', open);
     btn.setAttribute('aria-expanded', String(open));
     btn.setAttribute('aria-label', open ? 'Close chat' : 'Chat with us');
+    if (open) hideTeaser(false);
     if (open) { log.scrollTop = log.scrollHeight; setTimeout(function () { input.focus(); }, 50); }
   }
 
   function sendMessage(text) {
     if (busy) return;
     busy = true; send.disabled = true;
+    var chips = log.querySelector('.chips');
+    if (chips) chips.remove();
     state.msgs.push({ me: 1, t: text });
     if (state.msgs.length > 80) state.msgs = state.msgs.slice(-80);
     save();
@@ -244,10 +306,20 @@
     sendMessage(text.slice(0, 1000));
   });
 
+  teaser.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('.tx')) return;
+    setOpen(true);
+  });
+  teaser.addEventListener('keydown', function (e) {
+    if (e.target === teaser && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(true); }
+  });
+  $('.tx').addEventListener('click', function (e) { e.stopPropagation(); hideTeaser(true); });
+
   render();
   function mount() {
     document.body.appendChild(host);
     if (state.open) setOpen(true);
+    else setTimeout(maybeShowTeaser, TEASER_MS);
   }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 })();
