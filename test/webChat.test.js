@@ -58,7 +58,7 @@ describe('wording rules (Martie, Dec 24)', () => {
   const { WORDING_RULES } = require('../services/instructions');
   test('every channel gets the rule on how to describe Battalion', async () => {
     const { getInstructions } = require('../services/instructions');
-    for (const ch of ['voice', 'text', 'web', 'facebook']) {
+    for (const ch of ['voice', 'text', 'web', 'facebook', 'telegram']) {
       const out = await getInstructions('base', ch);
       expect(out).toContain('How you describe Battalion');
     }

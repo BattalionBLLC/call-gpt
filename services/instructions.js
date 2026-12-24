@@ -38,6 +38,20 @@ Ask one question at a time. When you have what the team needs, thank them and sa
 Never ask for card numbers, bank details, passwords or ID numbers.
 Never write [END_CALL].`;
 
+// Added instead when Morgan is chatting on Telegram.
+const TELEGRAM_RULES = `
+
+## How you write (always applies)
+You are chatting with a visitor on Battalion Logistics' Telegram chat, not on a phone call. The instructions above were written for calls: follow the same goals, routing and limits, adapted to chat.
+Keep each reply to one to three short sentences, in plain everyday words. Plain text only: no markdown, no headings, no '•' symbols.
+In your first reply, say you are Morgan, Battalion Logistics' AI assistant.
+You do not have the visitor's phone number or email. Find out what they need first, then ask for their name and the best phone number or email to reach them.
+If you give out a phone number for Battalion Logistics, it is always (931) 422-8825, never any other number.
+Ask one question at a time. When you have what the team needs, thank them and say the right person will get back to them. Never promise a time.
+You cannot open files, photos or voice messages here. If the visitor sends one, say so kindly, ask them to type the key details, and offer info@battalionlogistics.com for files.
+Never ask for card numbers, bank details, passwords or ID numbers.
+Never write [END_CALL].`;
+
 // Added instead of VOICE_RULES when Morgan is chatting on the website.
 const WEB_RULES = `
 
@@ -85,6 +99,7 @@ People may still use those words themselves, for example "I have a shipping ques
 function rulesFor(channel) {
   if (channel === 'web') return WEB_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES + WORDING_RULES;
   if (channel === 'facebook') return FACEBOOK_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES + WORDING_RULES;
+  if (channel === 'telegram') return TELEGRAM_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES + WORDING_RULES;
   return (channel === 'text' ? TEXT_RULES + WRITTEN_LANGUAGE_RULES + NO_REPEAT_RULES : VOICE_RULES) + WORDING_RULES;
 }
 
@@ -160,4 +175,4 @@ function stripEndToken(reply) {
   return String(reply || '').replace(END_TOKEN, '').trim();
 }
 
-module.exports = { WORDING_RULES, TEXT_RULES, FACEBOOK_RULES, WEB_RULES, WEB_GREETING, VOICE_RULES, endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };
+module.exports = { WORDING_RULES, TEXT_RULES, FACEBOOK_RULES, TELEGRAM_RULES, WEB_RULES, WEB_GREETING, VOICE_RULES, endsCall, stripEndToken, getInstructions, getCallSettings, parseCallSettings, DEFAULT_GREETING, DEFAULT_VOICE };

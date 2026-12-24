@@ -305,6 +305,21 @@ Setup, in a Meta app with the Messenger use case (developers.facebook.com):
 - Turn it off with `FACEBOOK_ENABLED=false` on Render. Messages then wait in the Page inbox as before.
 - Turn off Facebook's own instant reply and AI agent for the Page, or visitors get two answers.
 
+## Telegram chat (Morgan on the company's Telegram bot)
+
+People who message the company's Telegram bot chat with Morgan, by text only. Same lead questions as calls; the brief goes to Todoist ("Morgan (call briefs)", label `telegram`) after 10 minutes of quiet.
+
+Setup:
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, and pick a name and a username ending in `bot`. It answers with a token. Treat it like a password.
+2. On Render, set `TELEGRAM_BOT_TOKEN` to that token, then deploy. The app connects itself to the bot when it starts; the log says "Telegram chat connected (on)".
+3. Open `https://t.me/<bot username>` and send a test message.
+
+- Turn it off with `TELEGRAM_ENABLED=false` on Render. Visitors then get one fixed line with the company phone number, and no AI.
+- The team can't see or answer the bot's chats in Telegram. Each brief has the transcript, plus a link to the visitor's own Telegram when they have a public username.
+- Morgan can't open files, photos or voice messages. Visitors who send one are asked to type the details or email the file.
+- If the token leaks, send `/revoke` to BotFather and put the new token on Render.
+
 ## Website chat (Morgan on battalionlogistics.com)
 
 A small chat bubble where website visitors chat with Morgan. Same lead questions as calls; the brief goes to Todoist ("Morgan (call briefs)", label `website`) after 10 minutes of quiet.
@@ -327,4 +342,4 @@ The greeting stays in English. The caller's first answer is heard by Twilio's mu
 On any call, in any language, a caller can type a phone number on the keypad and press pound. Morgan offers this only when she can't understand a number they said.
 
 ## Texts and chats in the visitor's language
-On SMS, WhatsApp, the website chat and Facebook, Morgan replies in the language the person writes in. Any language works, because there is no voice involved. The brief names the language and the transcript is translated into English. If the translation fails, the original is kept and the brief says so.
+On SMS, WhatsApp, the website chat, Facebook and Telegram, Morgan replies in the language the person writes in. Any language works, because there is no voice involved. The brief names the language and the transcript is translated into English. If the translation fails, the original is kept and the brief says so.

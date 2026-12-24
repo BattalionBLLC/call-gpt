@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => { delete process.env.TODOIST_API_TOKEN; });
 
-test.each(['web_abc', 'fb_123', 'sms_+13055550100', 'wa_+13055550100'])('%s: names the language and translates', async (id) => {
+test.each(['web_abc', 'fb_123', 'tg_123', 'sms_+13055550100', 'wa_+13055550100'])('%s: names the language and translates', async (id) => {
   mockCreate
     .mockResolvedValueOnce(answer({ reason: 'Needs rice', route: 'sales', languages: ['Spanish'] }))
     .mockResolvedValueOnce(answer({ lines: ['Hi, what can I help you source today?', 'I need rice'] }));
@@ -65,7 +65,7 @@ test('phone briefs do not ask for a language: calls carry their own marker', asy
 
 test('written channels reply in the visitor\'s language; calls keep their own rules', async () => {
   delete process.env.TODOIST_API_TOKEN;
-  for (const channel of ['web', 'facebook', 'text']) {
+  for (const channel of ['web', 'facebook', 'telegram', 'text']) {
     expect(await getInstructions('base', channel)).toMatch(/Reply in the language of the person's latest message/);
   }
   expect(await getInstructions('base', 'voice')).not.toMatch(/latest message/);
@@ -73,7 +73,7 @@ test('written channels reply in the visitor\'s language; calls keep their own ru
 
 test('written channels do not repeat details back; calls still do', async () => {
   delete process.env.TODOIST_API_TOKEN;
-  for (const channel of ['web', 'facebook', 'text']) {
+  for (const channel of ['web', 'facebook', 'telegram', 'text']) {
     expect(await getInstructions('base', channel)).toMatch(/Do not repeat details back/);
   }
   expect(await getInstructions('base', 'voice')).not.toMatch(/Do not repeat details back/);

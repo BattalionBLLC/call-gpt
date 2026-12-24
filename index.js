@@ -18,6 +18,7 @@ const {
 } = require('./services/web-chat');
 const outbound = require('./services/outbound');
 const facebook = require('./services/facebook');
+const telegram = require('./services/telegram');
 const VoiceResponse = require('twilio').twiml.VoiceResponse;
 
 // A call is treated as over (and its brief sent) after this much silence.
@@ -462,6 +463,49 @@ app.post('/facebook', (req, res) => {
   }
 });
 
+// ---- Chat on Telegram ----
+// The app connects itself to the bot at startup (see README). Same lead
+// questions as calls; the brief goes to Todoist after TEXT_IDLE_MS of quiet.
+// Turn it off with TELEGRAM_ENABLED=false.
+async function telegramReply(msg) {
+  if (!telegram.enabled()) return telegram.sendMessage(msg.person, telegram.CLOSED);
+  const gpt = new GptService();
+  gpt.setSessionId(msg.sessionId);
+  gpt.setChannel('telegram');
+  gpt.loadContext(loadStoredContext(msg.sessionId, TEXT_IDLE_MS));
+  const isNew = !gpt.userContext.some((m) => m.role === 'user');
+  if (msg.start) {
+    if (isNew) {
+      gpt.userContext = [gpt.userContext[0], { role: 'assistant', content: telegram.WELCOME }];
+      touchSession(msg.sessionId, gpt.userContext, TEXT_IDLE_MS);
+    }
+    return telegram.sendMessage(msg.person, telegram.WELCOME);
+  }
+  telegram.showTyping(msg.person);
+  let reply = '';
+  gpt.on('gptreply', (data) => { if (data.partialResponse) reply += data.partialResponse; });
+  try {
+    await gpt.completion(isNew ? `${telegram.introLine(msg)}\n${msg.input}` : msg.input, 1);
+    reply = cleanReply(reply) || telegram.WELCOME;
+  } catch (err) {
+    console.error('Telegram reply failed:', err);
+    reply = telegram.FALLBACK;
+  } finally {
+    touchSession(msg.sessionId, gpt.userContext, TEXT_IDLE_MS);
+  }
+  return telegram.sendMessage(msg.person, reply);
+}
+
+app.post('/telegram', (req, res) => {
+  if (!telegram.secretValid(req.get('x-telegram-bot-api-secret-token'))) return res.sendStatus(403);
+  res.sendStatus(200); // answer right away, or Telegram re-sends the message
+  const msg = telegram.parseUpdate(req.body);
+  if (!msg || !telegram.firstTime(msg.id)) return;
+  console.log(`💬 telegram from ${msg.person}: ${msg.start ? '(opened the chat)' : msg.input}`);
+  inOrder(msg.sessionId, () => telegramReply(msg))
+    .catch((err) => console.error('Telegram message not delivered:', err.message));
+});
+
 // Optional: point a Twilio call status callback here to send the brief
 // as soon as the caller hangs up, instead of after the idle wait.
 app.post('/call-status', (req, res) => {
@@ -469,7 +513,7 @@ app.post('/call-status', (req, res) => {
   const status = req.body.CallStatus || req.body.call_status;
   if (from && (!status || status === 'completed')) {
     for (const id of sessions.keys()) {
-      if (id.endsWith(`_${from}`) && !/^(sms|wa|fb|web)_/.test(id)) endCall(id);
+      if (id.endsWith(`_${from}`) && !/^(sms|wa|fb|tg|web)_/.test(id)) endCall(id);
     }
   }
   res.sendStatus(204);
@@ -492,4 +536,5 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server is running on port ${PORT}`);
   outbound.startPolling();
+  telegram.register((process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, ''));
 });
