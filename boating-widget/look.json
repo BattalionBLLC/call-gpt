@@ -1,6 +1,0 @@
-{"level": 3, "use": "personal", "core": "wave height, wind, next fishing time, type of fish", "asked": "none", "theme": "fishing", "manner": null, "play": false, "build": "weather", "ideas": [
-{"name": "Swell line", "body": "split, a wave whose crest is the wave height", "move": "level", "holds": "water level shows wave height", "ground": "#0F4C75 #0B3A5A #7FD6E8, dark #0C2C44 #16405F #7FD6E8", "rows": "label over value", "fit": 4},
-{"name": "Fish and tide", "body": "next, a flat fish beside the next bite time", "move": "symbol", "holds": "fish marks the species and its time", "ground": "#0E5A5E #0A4447 #FFC56B, dark #0B3336 #15494D #FFC56B", "rows": "label over value", "fit": 5},
-{"name": "Bite lane", "body": "next, a lane of the day with bite windows lit", "move": "lane", "holds": "lit stretches show fishing times", "ground": "#173F8A #102F69 #FFD166, dark #11264F #1D3A70 #FFD166", "rows": "label over value", "fit": 5},
-{"name": "Plain log", "body": "split, type and one box alone", "move": "split", "holds": "box holds the next fishing time", "ground": "#1C4F6B #143C52 #A9E2F3, dark #12303F #1F4659 #A9E2F3", "rows": "label over value", "fit": 4, "calm": true}
-]}

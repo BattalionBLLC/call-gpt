@@ -50,12 +50,14 @@ async function weatherService(now) {
   return Array.from({ length: 72 }, (_, i) => Math.floor(now / HOUR) * HOUR + i * HOUR).map(at => ({ at, wave: pick(wave, at), wind: kn(pick(wind, at)), gust: kn(pick(gust, at)), dir: pick(dir, at) }));
 }
 
-const fish = w => Canvas(M.size(w, w * 0.62), { viewport: [72, 44] }, d => {
-  d.drawPath({ path: Path("M50 22L70 5C65 16 65 28 70 39Z"), color: K.ink });
-  d.drawPath({ path: Path("M3 23C11 9 25 3 38 3C50 3 57 14 59 22C57 30 50 41 38 41C25 41 11 36 3 23Z"), color: K.accent });
-  d.drawPath({ path: Path("M30 24C36 19 44 19 49 24C44 31 36 31 30 24Z"), color: K.ink });
-  d.drawCircle({ color: K.onAccent, radius: 3, center: Offset(17, 18) });
-});
+// Each lead fish in its own outline and colors, facing left, in a field of 120 x 60. [color, path], the back ones first.
+const SHAPES = {
+  "Sailfish": [["#5CA8FF", "M33 29C32 15 39 4 49 3C56 2 60 7 66 8C73 10 76 15 81 18C86 22 88 28 88 34Z"], ["#5CA8FF", "M99 36L118 12C112 24 110 30 110 36C110 43 112 50 118 59Z"], ["#5CA8FF", "M40 43L60 58L49 43ZM74 42L86 51L85 39Z"], ["#A9D2FF", "M1 35L26 31C34 25 48 25 60 28C78 31 92 34 104 36C92 40 78 44 60 45C46 46 34 42 26 38Z"], ["#FFFFFF", "M18 36C40 37 80 38 104 36C92 40 78 44 60 45C46 46 34 42 26 38Z"], ["#132D77", "M31 33a2 2 0 1 0 4 0a2 2 0 1 0-4 0"]],
+  "Mahi-mahi": [["#4FD3A8", "M15 13C22 1 40 0 56 5C74 10 90 18 100 28L60 22Z"], ["#4FD3A8", "M98 29L118 5C112 18 110 24 110 29C110 35 112 42 118 55Z"], ["#4FD3A8", "M54 42C70 42 86 37 98 30C92 43 74 51 54 42Z"], ["#F6DA6F", "M7 30C6 15 13 8 25 9C50 11 82 22 103 29C84 38 56 47 30 47C15 47 8 41 7 30Z"], ["#4FD3A8", "M31 32L49 36L33 42Z"], ["#132D77", "M15 28a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0"]],
+  "Kingfish": [["#8FA9D6", "M30 23L35 15L56 23ZM60 24L69 11L73 26ZM62 39L72 51L74 38ZM77 26L82 21L83 27ZM85 27L90 23L91 29ZM78 38L83 42L84 36ZM86 36L91 40L92 34Z"], ["#8FA9D6", "M101 31L119 8C112 20 110 26 110 31C110 37 112 43 119 55Z"], ["#B9CBEA", "M3 32C16 23 34 20 52 21C74 22 92 28 106 31C92 35 74 41 52 42C34 42 16 38 3 32Z"], ["#FFFFFF", "M3 32C30 34 80 34 106 31C92 35 74 41 52 42C34 42 16 38 3 32Z"], ["#132D77", "M15 29.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0"]],
+  "Wahoo": [["#6FA6E8", "M28 25L31 15L66 19L67 26ZM70 26L77 15L80 28ZM70 39L78 49L80 37Z"], ["#6FA6E8", "M102 32L116 11C111 23 110 28 110 32C110 37 111 42 116 54Z"], ["#DCEBFF", "M1 33L17 28C32 22 48 22 62 24C80 26 94 30 107 32C94 36 80 40 62 41C44 43 26 41 14 37Z"], ["#2F62B8", "M31 25L35 24L33 38L29 38ZM41 24L45 24L43 39L39 39ZM51 24L55 24L53 39L49 39ZM61 25L65 25L63 38L59 38ZM71 27L75 27L73 37L69 37ZM81 28L85 29L83 36L79 36Z"], ["#132D77", "M18 31a2 2 0 1 0 4 0a2 2 0 1 0-4 0"]],
+};
+const fishOf = (name, w) => Canvas(M.size(w, w / 2), { viewport: [120, 60] }, d => (SHAPES[name] ?? SHAPES.Kingfish).forEach(([color, p]) => d.drawPath({ path: Path(p), color })));
 
 widget = {
   initialState: { hours: null, loaded: 0 },
@@ -78,7 +80,7 @@ widget = {
     rectangular: ctx => { const v = view(ctx); return Column(M.fillMaxSize().padding({ start: 24, end: 20 }), { verticalArrangement: Arrangement.Center }, say((v.waveN === "–" ? "" : "Waves ") + v.wave, ctx.width < 150 ? 12 : 14, Bold, Color.White), say("Wind " + v.wind, 12, Normal, Color.White), ctx.width < 150 ? null : say("Fish " + v.when, 12, Normal, Color.White)); },
   },
   render(ctx) {
-    const W = ctx.width, H = ctx.height, f = ctx.size, E = edge(ctx), fs = ctx.fontScale, v = view(ctx), room = W - 2 * E;
+    const W = ctx.width, H = ctx.height, f = ctx.size, E = edge(ctx), fs = ctx.fontScale, v = view(ctx), room = W - 2 * E, fish = w => fishOf(v.fish[0], w);
     const root = (...kids) => Surface({ color: K.ground, contentColor: K.ink }, Column(M.fillMaxSize().padding(E), kids));
     const head = (space, m = M, flat = false, bare = false) => Column(m, { verticalArrangement: Arrangement.spacedBy(flat ? 0 : 2) }, bare ? null : say("Waves", flat ? 13 : 15, Normal, K.soft), say(v.wave, heroSize(v.wave, space, flat ? 28 : 34), Bold, K.ink), say("Wind " + v.wind, flat || space < 130 ? 13 : 15, SemiBold, K.ink));
     const cramped = room < 130, top = Row(M.fillMaxWidth(), { verticalAlignment: middle }, say(cramped ? "Waves" : v.old || PLACE, 15, Normal, K.soft, M.weight(1)), IconButton(M.size(20).requiredSize(32), { onClick: action("refresh") }, Icon("arrowClockwise", M.size(20), { tint: K.accent, contentDescription: "Refresh" })));
@@ -87,13 +89,13 @@ widget = {
 
     if (f === "small") {
       if (W < 170 || H < 196) return root(head(room), Spacer(M.weight(1)),
-        say("Fish " + v.when, 13, Bold, K.accent, M, { maxLines: 2 }), Spacer(M.height(4)), Row({ verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(6) }, fish(W < 170 || H < 180 ? 26 : 40), say(v.fish[0], 13, SemiBold, K.ink)));
-      return root(head(room), Spacer(M.weight(1)), say(next, 13, Normal, K.soft), Spacer(M.height(4)), say(v.when, 15, Bold, K.accent), Row(M.fillMaxWidth(), { verticalAlignment: Alignment.Bottom, horizontalArrangement: Arrangement.spacedBy(8) }, Box(M.weight(1), kind), fish(56)));
+        say("Fish " + v.when, 13, Bold, K.accent, M, { maxLines: 2 }), Spacer(M.height(4)), Row({ verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(6) }, fish(W < 150 && v.fish[0].length > 8 ? 24 : W < 170 ? 30 : H < 180 ? 40 : 56), say(v.fish[0], 13, SemiBold, K.ink)));
+      return root(head(room), Spacer(M.weight(1)), say(next, 13, Normal, K.soft), Spacer(M.height(4)), say(v.when, 15, Bold, K.accent), Row(M.fillMaxWidth(), { verticalAlignment: Alignment.Bottom, horizontalArrangement: Arrangement.spacedBy(8) }, Box(M.weight(1), kind), fish(72)));
     }
-    if (f === "wide" && H < 160) return Surface({ color: K.ground, contentColor: K.ink }, Row(M.fillMaxSize().padding(E), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(12) }, head(room / 2 - 12, M.weight(1), true), bite(M.weight(1)), W < 330 ? null : fish(64)));
+    if (f === "wide" && H < 160) return Surface({ color: K.ground, contentColor: K.ink }, Row(M.fillMaxSize().padding(E), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(12) }, head(room / 2 - 12, M.weight(1), true), bite(M.weight(1)), W < 330 ? null : fish(84)));
     if (f === "wide") return root(top, Spacer(M.height(H < 175 ? 4 : 8)), Row(M.weight(1).fillMaxWidth(), { horizontalArrangement: Arrangement.spacedBy(12) },
       head((room - 12) * 0.47, M.weight(1), H < 175),
-      Column(M.weight(1.15).fillMaxHeight().background(K.box, RoundedCornerShape(16)).padding({ horizontal: 12, vertical: H < 175 ? 4 : 8 }), { verticalArrangement: Arrangement.SpaceBetween }, H < 200 ? null : fish(W < 300 ? 40 : 64), bite())));
+      Column(M.weight(1.15).fillMaxHeight().background(K.box, RoundedCornerShape(16)).padding({ horizontal: 12, vertical: H < 175 ? 4 : 8 }), { verticalArrangement: Arrangement.SpaceBetween }, H < 200 ? null : fish(W < 300 ? 64 : 100), bite())));
 
     const tall = f === "tall", high = H >= 560, chartH = high ? 72 : 40, chart = (title, key, scale) => { const data = v.ahead.map((h, i) => ({ x: i, y: (h[key] ?? 0) * scale })); return [say(title, 13, Normal, K.soft), Spacer(M.height(4)), Chart(M.fillMaxWidth().height(chartH), { type: "area", data, color: K.accent, smooth: true, xAxis: false, yAxis: false, legend: false, domain: [0, Math.max(1, ...data.map(p => p.y)) * 1.1], lineWidth: 2, fill: { from: 0.3, to: 0.1 } }), Spacer(M.height(8))]; };
     const charts = !tall && v.ahead.length > 3 && H >= 400 ? [chart("Waves, next 24 hours (" + v.unit + ")", "wave", v.scale), high ? chart("Wind, next 24 hours (knots)", "wind", 1) : null] : [];
@@ -101,9 +103,9 @@ widget = {
     const rows = LazyColumn(M.weight(1), items(v.list, { key: w => String(w.from) }, w => { const ink = w === v.list[0] ? K.accent : K.ink, size = w.major ? "Major" : "Minor";
       return Row(M.fillMaxWidth().fillParentMaxHeight(1 / k), { verticalAlignment: middle }, tall ? Column(M.weight(1), { verticalArrangement: Arrangement.spacedBy(4) }, say(w.title, 13, SemiBold, ink), say(size + (w.wave ? " · " + w.wave : ""), 13, Normal, K.soft))
         : [say(w.title, 15, SemiBold, ink, M.weight(1)), W < 260 * fs ? null : say(size, 15, Normal, K.soft, M.width(56 * fs)), W < 350 * fs || !w.wind ? null : say(w.wind, 15, Normal, K.soft, M.width(84 * fs)), w.wave ? say(w.wave, 15, SemiBold, ink, M.width(52 * fs), { textAlign: TextAlign.End }) : null]); }));
-    return root(top, Spacer(M.height(8)), Row(M.fillMaxWidth(), { verticalAlignment: middle }, head(tall ? room : room - 100, M.weight(1), false, cramped), tall ? null : fish(96)), Spacer(M.height(8)), charts,
-      tall ? Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, fish(room < 110 ? 32 : 56), Box(M.weight(1), kind)) : null, tall ? Spacer(M.height(12)) : null,
-      say(next, 15, SemiBold, K.ink), tall ? null : say("Likely: " + v.fish.slice(0, W < 340 ? 2 : 3).join(", "), 13, Normal, K.soft, M.padding({ top: 4 })), Spacer(M.height(4)), rows);
+    return root(top, Spacer(M.height(8)), Row(M.fillMaxWidth(), { verticalAlignment: middle }, head(tall ? room : room - 124, M.weight(1), false, cramped), tall ? null : fish(120)), Spacer(M.height(8)), charts,
+      tall ? Row(M.fillMaxWidth(), { verticalAlignment: middle, horizontalArrangement: Arrangement.spacedBy(8) }, fish(room < 110 ? 36 : 72), Box(M.weight(1), kind)) : null, tall ? Spacer(M.height(12)) : null,
+      say(next, 15, SemiBold, K.ink), tall ? null : say([3, 2, 1].map(n => "Likely: " + v.fish.slice(0, n).join(", ")).find(t => t.length * 6.8 * fs <= room) ?? "Likely: " + v.fish[0], 13, Normal, K.soft, M.padding({ top: 4 })), Spacer(M.height(4)), rows);
   },
 };
 
