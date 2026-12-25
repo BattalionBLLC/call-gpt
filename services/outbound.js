@@ -60,7 +60,12 @@ function parseCallRequest(task = {}) {
     const after = title.replace(/^.*?\d{4}\b/, '').replace(/^[\s,.:-]*(?:about|re|to)?\s*/i, '').trim();
     purpose = after;
   }
-  return { to, name, purpose };
+  // An "Opening:" line sets Morgan's first words exactly (e.g. for someone
+  // who already knows her: Opening: "Hi Martie, it's Morgan.").
+  const om = purpose.match(/^\s*opening\s*:\s*["“]?(.+?)["”]?\s*$/im);
+  const opening = om ? om[1].trim() : '';
+  if (om) purpose = purpose.replace(om[0], '').trim();
+  return { to, name, purpose, opening };
 }
 
 function easternHour(date = new Date()) {
@@ -84,11 +89,12 @@ function outboundRules(job) {
 
 ## This is a call you placed (always applies)
 You, Morgan, called this person for Battalion Logistics. They did not call you. The instructions above were written for people who call in: use their facts, tone and limits, but follow the purpose below instead of the usual intake.
-- You already said you are an AI assistant with Battalion Logistics and why you are calling. If asked, say again plainly that you are an AI assistant.
+- You already introduced yourself and said why you are calling. If asked, say plainly that you are an AI assistant.
 - Stay on the purpose. Keep the call short and polite. Ask one question at a time.
 - If they are busy, ask when is a better time, thank them and end the call.
 - If they ask not to be called again, apologize, say you will make sure they are not called again, and end the call.
 - Never pressure anyone. Never promise prices, dates or times: say the team will follow up.
+- You placed this call, so never say "thank you for calling". Thank them for their time instead.
 - When you are done, say goodbye and end that reply with [END_CALL].
 
 Person you are calling: ${job.name || 'unknown'} (${job.to})
@@ -125,10 +131,11 @@ Plain spoken words only, no symbols, no promises of prices or times.`,
     });
     const lines = JSON.parse(res.choices[0].message.content);
     const fb = fallbackLines(job);
-    return { opening: lines.opening || fb.opening, voicemail: lines.voicemail || fb.voicemail };
+    return { opening: job.opening || lines.opening || fb.opening, voicemail: lines.voicemail || fb.voicemail };
   } catch (err) {
     console.error('Could not write call opening, using the default:', err.message);
-    return fallbackLines(job);
+    const fb = fallbackLines(job);
+    return { ...fb, opening: job.opening || fb.opening };
   }
 }
 

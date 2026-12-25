@@ -3,9 +3,9 @@ const { channelFromSession, callerFromSession } = require('../services/call-brie
 
 test('reads who to call, the number and why from a Todoist task', () => {
   expect(parseCallRequest({ content: 'Call Martie at 754-281-1459', description: 'Test call. Ask if the line sounds clear.' }))
-    .toEqual({ to: '+17542811459', name: 'Martie', purpose: 'Test call. Ask if the line sounds clear.' });
+    .toEqual({ to: '+17542811459', name: 'Martie', purpose: 'Test call. Ask if the line sounds clear.', opening: '' });
   expect(parseCallRequest({ content: 'Morgan: call (305) 555-0100 about the rice quote' }))
-    .toEqual({ to: '+13055550100', name: '', purpose: 'the rice quote' });
+    .toEqual({ to: '+13055550100', name: '', purpose: 'the rice quote', opening: '' });
 });
 
 test('only dials U.S. and Canada numbers, never premium lines', () => {

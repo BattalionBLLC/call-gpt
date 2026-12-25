@@ -52,3 +52,10 @@ test('reads a normal title with the name and number in the description', () => {
   expect(r).toMatchObject({ to: '+17542811459', name: 'Martie' });
   expect(r.purpose).toMatch(/^Check in\n/);
 });
+
+test('an "Opening:" line sets the first words and is not part of the purpose', () => {
+  const r = parseCallRequest({ content: 'Call Martie at 754-281-1459 for the daily update', description: 'Opening: "Hi Martie, it\'s Morgan."\nAsk how the day is going.' });
+  expect(r.opening).toBe("Hi Martie, it's Morgan.");
+  expect(r.purpose).toBe('Ask how the day is going.');
+  expect(parseCallRequest({ content: 'Call Jane at 305-555-0100' }).opening).toBe('');
+});
