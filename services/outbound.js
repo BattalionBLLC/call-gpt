@@ -65,15 +65,30 @@ function parseCallRequest(task = {}) {
   const om = purpose.match(/^\s*opening\s*:\s*["“]?(.+?)["”]?\s*$/im);
   const opening = om ? om[1].trim() : '';
   if (om) purpose = purpose.replace(om[0], '').trim();
-  return { to, name, purpose, opening };
+  // A "Time zone:" line (e.g. Africa/Accra) when the person is away from
+  // Eastern time: calling hours then follow their local time.
+  const tm = purpose.match(/^\s*time\s?zone\s*:\s*([A-Za-z_]+(?:\/[A-Za-z_+-]+)+)\s*$/im);
+  const timeZone = tm && validZone(tm[1]) ? tm[1] : '';
+  if (tm) purpose = purpose.replace(tm[0], '').trim();
+  return { to, name, purpose, opening, timeZone };
 }
 
-function easternHour(date = new Date()) {
-  return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(date));
+function validZone(tz) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
-function inCallingWindow(date = new Date()) {
-  const h = easternHour(date);
+function localHour(date = new Date(), tz = 'America/New_York') {
+  return Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(date));
+}
+
+// Calling hours, in the called person's time zone (Eastern unless the task says otherwise).
+function inCallingWindow(date = new Date(), tz = 'America/New_York') {
+  const h = localHour(date, tz);
   return h >= START_HOUR && h < END_HOUR;
 }
 
@@ -306,8 +321,9 @@ async function handleTask(task, now = new Date()) {
   }
 
   // Due now.
-  if (!inCallingWindow(now)) {
-    await noteOnce(task, `Morgan: I only call between ${START_HOUR > 12 ? START_HOUR - 12 : START_HOUR} ${START_HOUR >= 12 ? 'PM' : 'AM'} and ${END_HOUR > 12 ? END_HOUR - 12 : END_HOUR} ${END_HOUR >= 12 ? 'PM' : 'AM'} Eastern, so this call waits until then.`);
+  if (!inCallingWindow(now, req.timeZone || undefined)) {
+    const where = req.timeZone ? `their time (${req.timeZone})` : 'Eastern';
+    await noteOnce(task, `Morgan: I only call between ${START_HOUR > 12 ? START_HOUR - 12 : START_HOUR} ${START_HOUR >= 12 ? 'PM' : 'AM'} and ${END_HOUR > 12 ? END_HOUR - 12 : END_HOUR} ${END_HOUR >= 12 ? 'PM' : 'AM'} ${where}, so this call waits until then.`);
     return 'after-hours';
   }
   if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN) {

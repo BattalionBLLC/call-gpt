@@ -63,3 +63,12 @@ test('long overdue: does not call, says why', async () => {
   expect(await handleTask(t, DAY)).toBe('skipped');
   expect(comments()[0]).toMatch(/^Morgan: I did not call\. It was due/);
 });
+
+test('a "Time zone:" line moves calling hours to where the person is', async () => {
+  // 4 AM Eastern = 9 AM in Accra
+  const at4amET = new Date('2026-12-29T09:00:30Z');
+  const away = { id: 'h', content: 'Call Martie at 754-281-1459', description: 'Time zone: Africa/Accra\nDaily update.', due: { date: '2026-12-29T04:00:00' }, labels: [] };
+  expect(await handleTask(away, at4amET)).toBe('not-set-up'); // in hours: would dial
+  const home = { ...away, id: 'i', description: 'Daily update.' };
+  expect(await handleTask(home, at4amET)).toBe('after-hours');
+});

@@ -59,3 +59,10 @@ test('an "Opening:" line sets the first words and is not part of the purpose', (
   expect(r.purpose).toBe('Ask how the day is going.');
   expect(parseCallRequest({ content: 'Call Jane at 305-555-0100' }).opening).toBe('');
 });
+
+test('reads a "Time zone:" line and leaves it out of the purpose', () => {
+  const r = parseCallRequest({ content: 'Call Martie at 754-281-1459', description: 'Time zone: Africa/Accra\nDaily update.' });
+  expect(r.timeZone).toBe('Africa/Accra');
+  expect(r.purpose).toBe('Daily update.');
+  expect(parseCallRequest({ content: 'Call Martie at 754-281-1459', description: 'Time zone: Mars/Base' }).timeZone).toBe('');
+});
